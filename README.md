@@ -14,7 +14,7 @@ Coming soon.
 
 ## Docs
 
-See [docs/](docs/README.md).
+[Project proposal](docs/proposal.md)
 
 ## Authors
 
