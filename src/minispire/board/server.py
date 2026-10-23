@@ -32,6 +32,7 @@ CONTENT_TYPES = {
 }
 MAX_SESSIONS = 32
 _SEED_RE = re.compile(rb'^\{"seed": (\d+)')
+_AGENT_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class ReplayIndex:
@@ -141,6 +142,8 @@ class Board:
         }
 
     def index(self, agent: str) -> ReplayIndex | None:
+        if not _AGENT_RE.fullmatch(agent):
+            return None
         path = self.runs_dir / f"{agent}.jsonl"
         if not path.exists():
             return None
