@@ -12,9 +12,9 @@ import io
 import json
 import os
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
-from http.cookies import SimpleCookie
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -37,11 +37,65 @@ CONTENT_TYPES = {
 MAX_SEED = 2**31 - 1
 MAX_ACTIONS = 3000  # a full run is under 200 decisions; this only bounds a hostile request
 MAX_PAGE = 100
+MAX_BODY = 64_000
 PUBLIC_PATHS = {"/login", "/static/login.css", "/api/login", "/api/logout"}
+SECURITY_HEADERS = [
+    ("Cache-Control", "no-store"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "DENY"),
+    ("Referrer-Policy", "same-origin"),
+]
 
 
 class BadRequest(ValueError):
     pass
+
+
+@dataclass
+class Response:
+    status: HTTPStatus
+    body: bytes = b""
+    content_type: str = "text/plain; charset=utf-8"
+    headers: list[tuple[str, str]] = field(default_factory=list)
+
+    def all_headers(self) -> list[tuple[str, str]]:
+        return [
+            ("Content-Type", self.content_type),
+            ("Content-Length", str(len(self.body))),
+            *SECURITY_HEADERS,
+            *self.headers,
+        ]
+
+
+def _json(obj, status: HTTPStatus = HTTPStatus.OK) -> Response:
+    return Response(status, json.dumps(obj).encode(), "application/json")
+
+
+def _error(status: HTTPStatus, message: str) -> Response:
+    return _json({"error": message}, status)
+
+
+def _redirect(location: str, cookie: str | None = None) -> Response:
+    headers = [("Location", location)] + ([("Set-Cookie", cookie)] if cookie else [])
+    return Response(HTTPStatus.SEE_OTHER, headers=headers)
+
+
+def _static(name: str) -> Response:
+    path = (STATIC_DIR / name).resolve()
+    if STATIC_DIR not in path.parents or not path.is_file():
+        return _error(HTTPStatus.NOT_FOUND, "no such file")
+    return Response(
+        HTTPStatus.OK, path.read_bytes(), CONTENT_TYPES.get(path.suffix, "application/octet-stream")
+    )
+
+
+def body_length(raw: str | None) -> int | None:
+    """The request's Content-Length, or None when it is malformed, negative or over the cap."""
+    try:
+        n = int(raw or 0)
+    except ValueError:
+        return None
+    return n if 0 <= n <= MAX_BODY else None
 
 
 def _agent(name) -> str:
@@ -168,159 +222,139 @@ class Board:
         return out
 
 
+def _authed(board: Board, cookie_header: str) -> bool:
+    if board.password is None:
+        return True
+    try:
+        jar = SimpleCookie(cookie_header)
+    except CookieError:
+        return False
+    token = jar[auth.COOKIE].value if auth.COOKIE in jar else None
+    return auth.token_valid(board.password, token)
+
+
+def handle(board: Board, method: str, target: str, cookie: str, body: bytes) -> Response:
+    """Route one request. `target` is the path with its query string; `body` is already read
+    and within MAX_BODY."""
+    url = urlparse(target)
+    path = url.path
+    if board.misconfigured:
+        return Response(HTTPStatus.SERVICE_UNAVAILABLE, b"BOARD_PASSWORD is not set.")
+    authed = _authed(board, cookie)
+    if path not in PUBLIC_PATHS and not authed:
+        if path.startswith("/api/"):
+            return _error(HTTPStatus.UNAUTHORIZED, "sign in first")
+        return _redirect("/login")
+    try:
+        if method == "GET":
+            return _get(board, path, {k: v[0] for k, v in parse_qs(url.query).items()}, authed)
+        if method == "POST":
+            return _post(board, path, body)
+    except BadRequest as e:
+        return _error(HTTPStatus.BAD_REQUEST, str(e))
+    return _error(HTTPStatus.METHOD_NOT_ALLOWED, "GET or POST only")
+
+
+def _get(board: Board, path: str, q: dict[str, str], authed: bool) -> Response:
+    if path == "/":
+        return _static("index.html")
+    if path == "/login":
+        return _redirect("/") if board.password is None or authed else _static("login.html")
+    if path.startswith("/static/"):
+        return _static(path[len("/static/") :])
+    if path == "/api/logout":
+        return _redirect("/login", auth.cookie_header("", board.secure_cookies, 0))
+    if path == "/api/meta":
+        return _json(board.meta())
+    if path == "/api/replays":
+        try:
+            count = min(max(int(q.get("count", 50)), 1), MAX_PAGE)
+        except ValueError:
+            raise BadRequest("count must be an integer") from None
+        return _json(board.summaries(_agent(q.get("agent")), _seed(q.get("start", 100_000)), count))
+    if path == "/api/replay":
+        return _json(replay_records(board.data, _agent(q.get("agent")), _seed(q.get("seed"))))
+    return _error(HTTPStatus.NOT_FOUND, "no such route")
+
+
+def _post(board: Board, path: str, raw: bytes) -> Response:
+    if path == "/api/login":
+        if board.password is None:
+            return _redirect("/")
+        attempt = parse_qs(raw.decode(errors="replace")).get("password", [""])[0]
+        if not auth.password_matches(board.password, attempt):
+            time.sleep(0.5)  # slows guessing; the real defence is a long password
+            return _redirect("/login?error=1")
+        return _redirect(
+            "/", auth.cookie_header(auth.make_token(board.password), board.secure_cookies)
+        )
+    if path != "/api/live":
+        return _error(HTTPStatus.NOT_FOUND, "no such route")
+    try:
+        body = json.loads(raw or b"{}")
+    except json.JSONDecodeError:
+        raise BadRequest("body must be JSON") from None
+    if not isinstance(body, dict):
+        raise BadRequest("body must be a JSON object")
+    actions = body.get("actions", [])
+    if not isinstance(actions, list) or len(actions) > MAX_ACTIONS:
+        raise BadRequest("actions must be a list of indices")
+    auto = body.get("auto")
+    if auto not in (None, "fight"):
+        raise BadRequest("auto must be 'fight' or absent")
+    taken, recs = live_records(
+        board.data, _agent(body.get("agent")), _seed(body.get("seed")), actions, auto
+    )
+    return _json({"actions": taken, "records": recs})
+
+
+def make_wsgi_app(board: Board):
+    """WSGI adapter; the Vercel entry point exports this as `app`."""
+
+    def app(environ, start_response):
+        length = body_length(environ.get("CONTENT_LENGTH"))
+        if length is None:
+            res = _error(HTTPStatus.BAD_REQUEST, "bad Content-Length")
+        else:
+            body = environ["wsgi.input"].read(length) if length else b""
+            query = environ.get("QUERY_STRING", "")
+            target = environ.get("PATH_INFO", "/") + (f"?{query}" if query else "")
+            res = handle(
+                board, environ["REQUEST_METHOD"], target, environ.get("HTTP_COOKIE", ""), body
+            )
+        start_response(f"{res.status.value} {res.status.phrase}", res.all_headers())
+        return [res.body]
+
+    return app
+
+
 def make_handler(board: Board) -> type[BaseHTTPRequestHandler]:
+    """http.server adapter for local use and tests."""
+
     class Handler(BaseHTTPRequestHandler):
+        timeout = 10  # seconds a client may stall a request socket
+
         def log_message(self, fmt, *args):  # quiet
             pass
 
-        # ---------- auth ----------
-
-        def _authed(self) -> bool:
-            if board.password is None:
-                return True
-            jar = SimpleCookie(self.headers.get("Cookie", ""))
-            token = jar[auth.COOKIE].value if auth.COOKIE in jar else None
-            return auth.token_valid(board.password, token)
-
-        def _gate(self, path: str) -> bool:
-            """True when the request may proceed; otherwise a response has been sent."""
-            if board.misconfigured:
-                self._text(HTTPStatus.SERVICE_UNAVAILABLE, "BOARD_PASSWORD is not set.")
-                return False
-            if path in PUBLIC_PATHS or self._authed():
-                return True
-            if path.startswith("/api/"):
-                self._error(HTTPStatus.UNAUTHORIZED, "sign in first")
+        def _serve(self, method: str) -> None:
+            length = body_length(self.headers.get("Content-Length"))
+            if length is None:
+                res = _error(HTTPStatus.BAD_REQUEST, "bad Content-Length")
             else:
-                self._redirect("/login")
-            return False
-
-        # ---------- routes ----------
+                body = self.rfile.read(length) if length else b""
+                res = handle(board, method, self.path, self.headers.get("Cookie", ""), body)
+            self.send_response(res.status)
+            for k, v in res.all_headers():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(res.body)
 
         def do_GET(self):
-            url = urlparse(self.path)
-            q = {k: v[0] for k, v in parse_qs(url.query).items()}
-            if not self._gate(url.path):
-                return
-            try:
-                if url.path == "/":
-                    return self._static("index.html")
-                if url.path == "/login":
-                    if board.password is None or self._authed():
-                        return self._redirect("/")
-                    return self._static("login.html")
-                if url.path.startswith("/static/"):
-                    return self._static(url.path[len("/static/") :])
-                if url.path == "/api/logout":
-                    return self._redirect(
-                        "/login", cookie=auth.cookie_header("", board.secure_cookies, 0)
-                    )
-                if url.path == "/api/meta":
-                    return self._json(board.meta())
-                if url.path == "/api/replays":
-                    agent = _agent(q.get("agent"))
-                    start = _seed(q.get("start", 100_000))
-                    count = min(max(int(q.get("count", 50)), 1), MAX_PAGE)
-                    return self._json(board.summaries(agent, start, count))
-                if url.path == "/api/replay":
-                    return self._json(
-                        replay_records(board.data, _agent(q.get("agent")), _seed(q.get("seed")))
-                    )
-            except BadRequest as e:
-                return self._error(HTTPStatus.BAD_REQUEST, str(e))
-            except ValueError:
-                return self._error(HTTPStatus.BAD_REQUEST, "bad query")
-            return self._error(HTTPStatus.NOT_FOUND, "no such route")
+            self._serve("GET")
 
         def do_POST(self):
-            url = urlparse(self.path)
-            if not self._gate(url.path):
-                return
-            length = int(self.headers.get("Content-Length", 0) or 0)
-            if length > 64_000:
-                return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "body too large")
-            raw = self.rfile.read(length)
-            if url.path == "/api/login":
-                return self._login(raw)
-            try:
-                body = json.loads(raw or b"{}")
-            except json.JSONDecodeError:
-                return self._error(HTTPStatus.BAD_REQUEST, "body must be JSON")
-            if not isinstance(body, dict):
-                return self._error(HTTPStatus.BAD_REQUEST, "body must be a JSON object")
-            try:
-                if url.path == "/api/live":
-                    actions = body.get("actions", [])
-                    if not isinstance(actions, list) or len(actions) > MAX_ACTIONS:
-                        raise BadRequest("actions must be a list of indices")
-                    auto = body.get("auto")
-                    if auto not in (None, "fight"):
-                        raise BadRequest("auto must be 'fight' or absent")
-                    taken, recs = live_records(
-                        board.data,
-                        _agent(body.get("agent")),
-                        _seed(body.get("seed")),
-                        actions,
-                        auto,
-                    )
-                    return self._json({"actions": taken, "records": recs})
-            except BadRequest as e:
-                return self._error(HTTPStatus.BAD_REQUEST, str(e))
-            return self._error(HTTPStatus.NOT_FOUND, "no such route")
-
-        def _login(self, raw: bytes):
-            if board.password is None:
-                return self._redirect("/")
-            attempt = parse_qs(raw.decode(errors="replace")).get("password", [""])[0]
-            if not auth.password_matches(board.password, attempt):
-                time.sleep(0.5)  # slows guessing; the real defence is a long password
-                return self._redirect("/login?error=1")
-            token = auth.make_token(board.password)
-            return self._redirect("/", cookie=auth.cookie_header(token, board.secure_cookies))
-
-        # ---------- responses ----------
-
-        def _headers(self, status: HTTPStatus, content_type: str, length: int):
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(length))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Referrer-Policy", "same-origin")
-
-        def _static(self, name: str):
-            path = (STATIC_DIR / name).resolve()
-            if STATIC_DIR not in path.parents or not path.is_file():
-                return self._error(HTTPStatus.NOT_FOUND, "no such file")
-            body = path.read_bytes()
-            self._headers(
-                HTTPStatus.OK, CONTENT_TYPES.get(path.suffix, "application/octet-stream"), len(body)
-            )
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _json(self, obj, status: HTTPStatus = HTTPStatus.OK):
-            body = json.dumps(obj).encode()
-            self._headers(status, "application/json", len(body))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _text(self, status: HTTPStatus, message: str):
-            body = message.encode()
-            self._headers(status, "text/plain; charset=utf-8", len(body))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _error(self, status: HTTPStatus, message: str):
-            self._json({"error": message}, status)
-
-        def _redirect(self, location: str, cookie: str | None = None):
-            self._headers(HTTPStatus.SEE_OTHER, "text/plain; charset=utf-8", 0)
-            self.send_header("Location", location)
-            if cookie:
-                self.send_header("Set-Cookie", cookie)
-            self.end_headers()
+            self._serve("POST")
 
     return Handler
 

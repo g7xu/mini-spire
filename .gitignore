@@ -12,3 +12,4 @@ decompiled/
 .ruff_cache/
 .vercel/
 .env*
+.vercel

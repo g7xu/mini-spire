@@ -162,3 +162,46 @@ def test_hosted_without_a_password_fails_closed(data, monkeypatch):
         assert request(srv, "GET", "/api/meta")[0].status == 503
     finally:
         srv.shutdown()
+
+
+def test_bad_content_length_is_rejected_before_reading(server):
+    for value in ("-1", "abc", str(10**6)):
+        res, _ = request(server, "POST", "/api/live", headers={"Content-Length": value})
+        assert res.status == 400
+
+
+def test_wsgi_app_routes_like_the_server(data):
+    import io
+
+    from minispire.board.server import make_wsgi_app
+
+    app = make_wsgi_app(Board(data=data, password="pw"))
+    seen = {}
+
+    def start_response(status, headers):
+        seen["status"], seen["headers"] = status, dict(headers)
+
+    env = {"REQUEST_METHOD": "GET", "PATH_INFO": "/static/app.js", "wsgi.input": io.BytesIO()}
+    app(env, start_response)
+    assert seen["status"].startswith("303") and seen["headers"]["Location"] == "/login"
+
+    form = b"password=pw"
+    env = {
+        "REQUEST_METHOD": "POST",
+        "PATH_INFO": "/api/login",
+        "CONTENT_LENGTH": str(len(form)),
+        "wsgi.input": io.BytesIO(form),
+    }
+    app(env, start_response)
+    cookie = seen["headers"]["Set-Cookie"].split(";")[0]
+
+    env = {
+        "REQUEST_METHOD": "GET",
+        "PATH_INFO": "/api/replays",
+        "QUERY_STRING": "agent=greedy&count=2",
+        "HTTP_COOKIE": cookie,
+        "wsgi.input": io.BytesIO(),
+    }
+    body = b"".join(app(env, start_response))
+    assert seen["status"].startswith("200")
+    assert [s["seed"] for s in json.loads(body)] == [100000, 100001]
