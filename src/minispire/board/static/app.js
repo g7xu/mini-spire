@@ -403,7 +403,7 @@ function setMode(mode) {
 
 function fitStage() {
   const wrap = $("stage-wrap");
-  const s = Math.min(1, wrap.clientWidth / 960);
+  const s = Math.min(1.6, wrap.clientWidth / 960);
   $("stage").style.setProperty("--s", s);
   wrap.style.height = `${Math.round(640 * s)}px`;
 }
