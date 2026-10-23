@@ -401,7 +401,16 @@ function setMode(mode) {
   else render();
 }
 
+function fitStage() {
+  const wrap = $("stage-wrap");
+  const s = Math.min(1, wrap.clientWidth / 960);
+  $("stage").style.setProperty("--s", s);
+  wrap.style.height = `${Math.round(640 * s)}px`;
+}
+
 async function main() {
+  fitStage();
+  new ResizeObserver(fitStage).observe($("stage-wrap"));
   S.meta = await api("/api/meta");
   $("play-agent").innerHTML = S.meta.agents.map((a) => `<option value="${esc(a)}" ${a === "greedy" ? "selected" : ""}>${esc(a)}</option>`).join("");
 
