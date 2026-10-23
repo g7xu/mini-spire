@@ -1,0 +1,10 @@
+id: assassin_raider
+name: Assassin Raider
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Ruby_Raiders#Assassin_Raider (checked 2026-10-23)
+hp: [18, 23]
+moves:
+  killshot: {name: Killshot, type: attack, damage: 10}
+pattern:
+  start: killshot
+  next:
+    killshot: killshot

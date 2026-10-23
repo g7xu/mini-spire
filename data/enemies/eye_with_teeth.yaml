@@ -1,0 +1,11 @@
+id: eye_with_teeth
+name: Eye With Teeth
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Fogmog (checked 2026-10-23)
+hp: [6, 6]
+powers: {illusion: true, minion: true}
+moves:
+  distract: {name: Distract, type: status, add_cards: {dazed: 3}}
+pattern:
+  start: distract
+  next:
+    distract: distract

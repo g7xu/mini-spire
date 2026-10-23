@@ -1,0 +1,13 @@
+id: twig_slime_m
+name: Twig Slime (M)
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Slimes#Twig_Slime_(M) (checked 2026-10-23)
+hp: [26, 28]
+moves:
+  chomp:       {name: Chomp,       type: attack, damage: 11}   # datamine calls it Pokey Pounce
+  sticky_shot: {name: Sticky Shot, type: status, add_cards: {slimed: 1}}
+pattern:
+  start: sticky_shot
+  next:
+    sticky_shot: chomp
+    # ASSUMPTION: no cap on consecutive Chomps; slaythespire2.gg claims at most 2 in a row.
+    chomp: {pick: {chomp: 2, sticky_shot: 1}}

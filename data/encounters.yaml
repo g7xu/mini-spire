@@ -1,12 +1,83 @@
-# Overgrowth pools, restricted to the solo encounters the MVP models.
-# Full weak pool is Nibbit / Group of Slimes / Shrinker Beetle / Fuzzy Wurm Crawler
-# (3 of 4 chosen per run); Group of Slimes is not modelled yet. Mawler is one of
-# the twelve normal-pool encounters.
+# Overgrowth encounters. A run draws one encounter per entry in `fights`, uniformly from that
+# pool and without repeats. Enemy lists are in slot order (left to right), which is also the
+# order they act in. An entry is an enemy id, {enemy, opener}, {one_of: [alternatives]}, or
+# {sample: [ids], k} for k distinct members.
 source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Overgrowth (checked 2026-10-23)
 
-pools:
-  easy: [nibbit, shrinker_beetle, fuzzy_wurm_crawler]
-  hard: [mawler]
+fights: [weak, weak, normal]
 
-# One pool name per fight, in order. Within a run, each pool is sampled without replacement.
-fights: [easy, easy, hard]
+encounters:
+  # Weak pool: the game's first three fights draw 3 of these 4.
+  lone_nibbit:
+    name: A Lone Nibbit
+    pool: weak
+    enemies: [nibbit]
+  group_of_slimes:
+    name: Group of Slimes
+    pool: weak
+    enemies: [leaf_slime_s, {one_of: [leaf_slime_m, twig_slime_m]}, twig_slime_s]
+  shrinker_beetle:
+    name: Shrinker Beetle
+    pool: weak
+    enemies: [shrinker_beetle]
+  fuzzy_wurm_crawler:
+    name: Fuzzy Wurm Crawler
+    pool: weak
+    enemies: [fuzzy_wurm_crawler]
+
+  # Normal pool.
+  inklets:
+    name: Inklets
+    pool: normal
+    enemies: [inklet, {enemy: inklet, opener: whirlwind}, inklet]
+  mawler:
+    name: Mawler
+    pool: normal
+    enemies: [mawler]
+  pair_of_nibbits:
+    name: A Pair of Nibbits
+    pool: normal
+    enemies: [{enemy: nibbit, opener: hesitant_slice}, {enemy: nibbit, opener: hiss}]
+  ruby_raiders:
+    name: Ruby Raiders
+    pool: normal
+    # ASSUMPTION: the three are chosen uniformly; no source gives weights.
+    enemies:
+      - {sample: [axe_raider, assassin_raider, brute_raider, crossbow_raider, tracker_raider], k: 3}
+  swarm_of_slimes:
+    name: Swarm of Slimes
+    pool: normal
+    enemies: [leaf_slime_m, twig_slime_m, leaf_slime_s, twig_slime_s]
+  shroom_and_slime:
+    name: Shroom and Slime
+    pool: normal
+    enemies: [{one_of: [leaf_slime_m, twig_slime_m]}, flyconid]
+  overgrowth_flora:
+    name: Overgrowth Flora
+    pool: normal
+    enemies: [snapping_jaxfruit, flyconid]
+  fogmog:
+    name: Fogmog
+    pool: normal
+    enemies: [fogmog]
+  cubex_construct:
+    name: Cubex Construct
+    pool: normal
+    enemies: [cubex_construct]
+  vine_shambler:
+    name: Vine Shambler
+    pool: normal
+    enemies: [vine_shambler]
+  overgrowth_crawlers:
+    name: Overgrowth Crawlers
+    pool: normal
+    enemies: [shrinker_beetle, fuzzy_wurm_crawler]
+  strangler_and_friend:
+    name: Strangler and Friend
+    pool: normal
+    enemies:
+      - slithering_strangler
+      - one_of:
+          - snapping_jaxfruit
+          - {one_of: [leaf_slime_m, twig_slime_m]}
+          - [leaf_slime_s, twig_slime_s]

@@ -8,13 +8,16 @@ from minispire.engine.state import PlayCard
 from minispire.evaluate import play_run, summarize
 
 
-def test_run_picks_two_distinct_easy_then_hard(data):
-    for seed in range(50):
+def test_run_picks_two_distinct_weak_then_one_normal(data):
+    normals = set()
+    for seed in range(300):
         run = new_run(data, np.random.default_rng(seed))
         a, b, c = run.encounters
         assert a != b
-        assert {a, b} <= set(data.pools["easy"])
-        assert c == "mawler"
+        assert {a, b} <= set(data.pools["weak"])
+        assert c in data.pools["normal"]
+        normals.add(c)
+    assert normals == set(data.pools["normal"])
 
 
 def test_hp_carries_and_heals_capped(data, rng):
@@ -24,7 +27,10 @@ def test_hp_carries_and_heals_capped(data, rng):
     combat = replace(
         combat,
         player=replace(combat.player, hp=78, hand=("strike",), energy=3),
-        enemies=(replace(combat.enemies[0], hp=1),),
+        enemies=tuple(
+            replace(e, hp=1 if i == 0 else 0, block=0, slippery=0)
+            for i, e in enumerate(combat.enemies)
+        ),
     )
     run = replace(run, combat=combat)
     run = run_step(data, run, PlayCard(0, 0), rng)

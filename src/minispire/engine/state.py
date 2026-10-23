@@ -12,6 +12,7 @@ class Creature:
     block: int = 0
     strength: int = 0
     vulnerable: int = 0
+    weak: int = 0
 
     @property
     def alive(self) -> bool:
@@ -26,20 +27,36 @@ class Player(Creature):
     hand: tuple[str, ...] = ()
     draw: tuple[str, ...] = ()
     discard: tuple[str, ...] = ()
-    # Index of the enemy whose Shrink is on the player; None when unshrunk.
+    exhaust: tuple[str, ...] = ()
+    frail: int = 0
+    tangled: int = 0
+    # Slot of the enemy whose Shrink is on the player; None when unshrunk.
     shrink_from: int | None = None
+    # (source slot, stacks), one entry per Constrict source; damage stops when the source dies.
+    constrict: tuple[tuple[int, int], ...] = ()
 
     @property
     def shrink(self) -> bool:
         return self.shrink_from is not None
+
+    @property
+    def constrict_total(self) -> int:
+        return sum(n for _, n in self.constrict)
 
 
 @dataclass(frozen=True)
 class Enemy(Creature):
     kind: str = ""
     intent: str = ""
-    # Moves already taken this fight, oldest first. The intent rule reads this.
+    # Moves already taken this fight, oldest first. The intent rule reads the last one.
     history: tuple[str, ...] = ()
+    artifact: int = 0
+    slippery: int = 0
+    minion: bool = False
+    illusion: bool = False
+    # Round in which an illusion was killed; it skips that round's action and revives on the
+    # next. None while it is up.
+    down_since: int | None = None
 
 
 @dataclass(frozen=True)
@@ -50,7 +67,7 @@ class CombatState:
 
     @property
     def won(self) -> bool:
-        return not any(e.alive for e in self.enemies)
+        return not any(e.alive for e in self.enemies if not e.minion)
 
     @property
     def lost(self) -> bool:

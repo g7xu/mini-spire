@@ -1,0 +1,15 @@
+id: inklet
+name: Inklet
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Inklet (checked 2026-10-23)
+hp: [11, 17]
+powers: {slippery: 1}
+moves:
+  jab:           {name: Jab,           type: attack, damage: 3}
+  whirlwind:     {name: Whirlwind,     type: attack, damage: 2, hits: 3}
+  piercing_gaze: {name: Piercing Gaze, type: attack, damage: 10}
+pattern:
+  start: jab   # outer slots; the middle Inklet opens with Whirlwind (set in encounters.yaml)
+  next:
+    jab: {pick: {piercing_gaze: 1, whirlwind: 1}}
+    whirlwind: jab
+    piercing_gaze: jab

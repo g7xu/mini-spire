@@ -1,0 +1,12 @@
+id: leaf_slime_m
+name: Leaf Slime (M)
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Slimes#Leaf_Slime_(M) (checked 2026-10-23)
+hp: [32, 35]
+moves:
+  clump_shot:  {name: Clump Shot,  type: attack, damage: 8}
+  sticky_shot: {name: Sticky Shot, type: status, add_cards: {slimed: 2}}
+pattern:
+  start: sticky_shot
+  next:
+    sticky_shot: clump_shot
+    clump_shot: sticky_shot

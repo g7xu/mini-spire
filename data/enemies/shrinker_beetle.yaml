@@ -7,6 +7,8 @@ moves:
   chomp:    {name: Chomp,    type: attack, damage: 7}
   stomp:    {name: Stomp,    type: attack, damage: 13}
 pattern:
-  kind: cycle
-  opener: shrinker
-  moves: [chomp, stomp]   # ASSUMPTION: wiki says "alternates" but not which comes first
+  start: shrinker
+  next:
+    shrinker: chomp   # ASSUMPTION: wiki says "alternates" but not which comes first
+    chomp: stomp
+    stomp: chomp

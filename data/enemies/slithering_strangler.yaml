@@ -1,0 +1,14 @@
+id: slithering_strangler
+name: Slithering Strangler
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Slithering_Strangler (checked 2026-10-23)
+hp: [53, 55]
+moves:
+  constrict: {name: Constrict, type: debuff, constrict: 3}
+  thwack:    {name: Thwack,    type: attack, damage: 7, block: 5}
+  lash:      {name: Lash,      type: attack, damage: 12}
+pattern:
+  start: constrict
+  next:
+    constrict: {pick: {thwack: 1, lash: 1}}
+    thwack: constrict
+    lash: constrict

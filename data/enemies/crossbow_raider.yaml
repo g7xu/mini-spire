@@ -1,0 +1,12 @@
+id: crossbow_raider
+name: Crossbow Raider
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Ruby_Raiders#Crossbow_Raider (checked 2026-10-23)
+hp: [18, 21]
+moves:
+  reload: {name: Reload, type: defend, block: 3}
+  fire:   {name: Fire!,  type: attack, damage: 14}
+pattern:
+  start: reload   # wiki and patch V0.10.0; the datamine lists no initial move
+  next:
+    reload: fire
+    fire: reload

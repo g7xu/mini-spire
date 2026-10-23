@@ -50,8 +50,8 @@ def test_index_page_and_static(server):
 def test_meta(server):
     status, meta = call(server, "GET", "/api/meta")
     assert status == 200
-    assert set(meta["cards"]) == {"strike", "defend", "bash"}
-    assert len(meta["enemies"]) == 4
+    assert {"strike", "defend", "bash", "slimed", "dazed"} == set(meta["cards"])
+    assert len(meta["enemies"]) == 21 and len(meta["encounters"]) == 16
     assert meta["fights"] == 3
     assert "greedy" in meta["agents"]
 
@@ -92,7 +92,8 @@ def test_live_session_plays_to_the_end(server):
         rec = payload["record"]
         steps += 1
         assert steps < 500
-    assert rec["won"] and rec["legal"] == []
+    assert rec["done"] and rec["legal"] == []
+    assert len(rec["results"]) == 3 if rec["won"] else 1 <= len(rec["results"]) <= 3
 
     assert call(server, "POST", "/api/live/step", {"session": sid, "action": 0})[0] == 400
 

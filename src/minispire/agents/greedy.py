@@ -1,5 +1,6 @@
-"""Block the incoming attack, then Bash, then Strike. Deliberately ignores that killing an
-enemy before it acts also removes its damage; that gap is what a learned agent should find."""
+"""Block the incoming damage, then Bash, then Strike, then Slimed. Deliberately blind to two
+things a learned agent should find: killing an enemy before it acts also removes its damage,
+and an Eye With Teeth revives, so the 6 HP it shows is never worth a Strike."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ import numpy as np
 
 from minispire.agents.base import Agent
 from minispire.data import GameData
-from minispire.engine.cards import card_damage
+from minispire.engine.cards import card_damage, deal_damage
 from minispire.engine.combat import incoming_damage
 from minispire.engine.state import Action, CombatState, EndTurn, PlayCard
 
@@ -39,10 +40,14 @@ class GreedyAgent(Agent):
 
             def killable(a: PlayCard) -> bool:
                 e = s.enemies[a.target]
-                return card_damage(strike, p, e) >= e.hp + e.block
+                return not deal_damage(e, card_damage(strike, p, e)).alive
 
             lethal = [a for a in strikes if killable(a)]
             pool = lethal or strikes
             return min(pool, key=lambda a: s.enemies[a.target].hp)
+
+        slimed = of("slimed")
+        if slimed:
+            return slimed[0]
 
         return EndTurn()

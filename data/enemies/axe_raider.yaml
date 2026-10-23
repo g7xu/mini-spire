@@ -1,0 +1,14 @@
+id: axe_raider
+name: Axe Raider
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Ruby_Raiders#Axe_Raider (checked 2026-10-23)
+hp: [20, 22]
+moves:
+  swing:     {name: Swing,     type: attack, damage: 5, block: 5}
+  swing_2:   {name: Swing,     type: attack, damage: 5, block: 5}
+  big_swing: {name: Big Swing, type: attack, damage: 12}
+pattern:
+  start: swing
+  next:
+    swing: swing_2
+    swing_2: big_swing
+    big_swing: swing

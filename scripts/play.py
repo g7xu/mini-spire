@@ -18,28 +18,40 @@ from minispire.evaluate import action_label
 def render(data: GameData, run: RunState) -> str:
     s = run.combat
     p = s.player
-    enemy_name = data.enemies[run.encounters[run.fight_index]].name
-    lines = [
-        f"=== Fight {run.fight_index + 1}/{len(run.encounters)}: {enemy_name}   turn {s.turn} ==="
-    ]
-    for e in s.enemies:
+    name = data.encounters[run.encounters[run.fight_index]].name
+    lines = [f"=== Fight {run.fight_index + 1}/{len(run.encounters)}: {name}   turn {s.turn} ==="]
+    for i, e in enumerate(s.enemies):
         spec = data.enemies[e.kind]
         status = f"HP {e.hp}/{e.max_hp}"
-        if e.block:
-            status += f"  block {e.block}"
-        if e.strength:
-            status += f"  Str {e.strength}"
-        if e.vulnerable:
-            status += f"  Vuln {e.vulnerable}"
-        intent = describe_intent(spec, e, p) if e.alive else "dead"
-        lines.append(f"  {spec.name:<20} {status:<36} intent: {intent}")
+        for label, n in (
+            ("block", e.block),
+            ("Str", e.strength),
+            ("Vuln", e.vulnerable),
+            ("Weak", e.weak),
+            ("Artifact", e.artifact),
+            ("Slippery", e.slippery),
+        ):
+            if n:
+                status += f"  {label} {n}"
+        if e.alive:
+            intent = describe_intent(spec, e, p)
+        else:
+            intent = "down, revives next round" if e.illusion else "dead"
+        lines.append(f"  [{i}] {spec.name:<20} {status:<40} intent: {intent}")
     status = f"HP {p.hp}/{p.max_hp}  block {p.block}  energy {p.energy}"
-    if p.vulnerable:
-        status += f"  Vuln {p.vulnerable}"
+    for label, n in (
+        ("Vuln", p.vulnerable),
+        ("Weak", p.weak),
+        ("Frail", p.frail),
+        ("Tangled", p.tangled),
+        ("Constrict", p.constrict_total),
+    ):
+        if n:
+            status += f"  {label} {n}"
     if p.shrink:
         status += "  Shrunk"
-    lines.append(f"  You                  {status}")
-    lines.append(f"  draw {len(p.draw)}  discard {len(p.discard)}")
+    lines.append(f"      You                  {status}")
+    lines.append(f"      draw {len(p.draw)}  discard {len(p.discard)}  exhaust {len(p.exhaust)}")
     return "\n".join(lines)
 
 
@@ -81,7 +93,8 @@ def main() -> None:
     print()
     print("RUN WON" if run.won else "RUN LOST", f"final HP {max(run.combat.player.hp, 0)}")
     for r in run.results:
-        print(f"  {data.enemies[r.encounter].name:<20} lost {r.hp_lost:>3} HP in {r.turns} turns")
+        name = data.encounters[r.encounter].name
+        print(f"  {name:<22} lost {r.hp_lost:>3} HP in {r.turns} turns")
 
 
 if __name__ == "__main__":

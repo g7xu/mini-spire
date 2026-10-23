@@ -19,8 +19,30 @@ def rng():
 
 
 @pytest.fixture
-def make_state(data):
-    """Hand-built fight: a chosen hand against one enemy, no draw pile unless given."""
+def make_enemy(data):
+    """An enemy with a fixed HP, its spec's powers, and its first intent."""
+
+    def _make(kind: str, hp: int = 50, opener: str | None = None, **kw) -> Enemy:
+        spec = data.enemies[kind]
+        return Enemy(
+            hp=hp,
+            max_hp=hp,
+            kind=kind,
+            intent=initial_intent(spec, np.random.default_rng(0), opener),
+            artifact=spec.artifact,
+            slippery=spec.slippery,
+            minion=spec.minion,
+            illusion=spec.illusion,
+            **kw,
+        )
+
+    return _make
+
+
+@pytest.fixture
+def make_state(make_enemy):
+    """Hand-built fight: a chosen hand against one enemy (or `enemies`), no draw pile unless
+    given."""
 
     def _make(
         hand=("strike", "strike", "defend", "defend", "bash"),
@@ -28,12 +50,12 @@ def make_state(data):
         hp=80,
         enemy="nibbit",
         enemy_hp=50,
+        enemies=None,
         draw=(),
         discard=(),
         **player_kw,
     ) -> CombatState:
-        spec = data.enemies[enemy]
-        e = Enemy(hp=enemy_hp, max_hp=enemy_hp, kind=enemy, intent=initial_intent(spec))
+        foes = tuple(enemies) if enemies is not None else (make_enemy(enemy, enemy_hp),)
         p = Player(
             hp=hp,
             max_hp=80,
@@ -43,7 +65,7 @@ def make_state(data):
             discard=tuple(sorted(discard)),
             **player_kw,
         )
-        return CombatState(player=p, enemies=(e,))
+        return CombatState(player=p, enemies=foes)
 
     return _make
 

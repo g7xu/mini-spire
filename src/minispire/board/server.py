@@ -9,7 +9,7 @@ import csv
 import json
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -106,35 +106,19 @@ class Board:
     def meta(self) -> dict:
         d = self.data
         return {
-            "cards": {
-                c.id: {
-                    "name": c.name,
-                    "cost": c.cost,
-                    "type": c.type,
-                    "damage": c.damage,
-                    "block": c.block,
-                    "vulnerable": c.vulnerable,
-                }
-                for c in d.cards.values()
-            },
+            "cards": {c.id: asdict(c) for c in d.cards.values()},
             "enemies": {
                 e.id: {
                     "name": e.name,
                     "moves": {
-                        m.id: {
-                            "name": m.name,
-                            "type": m.type,
-                            "damage": m.damage,
-                            "hits": m.hits,
-                            "block": m.block,
-                            "strength": m.strength,
-                            "vulnerable": m.vulnerable,
-                            "shrink": m.shrink,
-                        }
+                        m.id: {**asdict(m), "add_cards": dict(m.add_cards)}
                         for m in e.moves.values()
                     },
                 }
                 for e in d.enemies.values()
+            },
+            "encounters": {
+                enc.id: {"name": enc.name, "pool": enc.pool} for enc in d.encounters.values()
             },
             "player": {"max_hp": d.player.max_hp, "energy": d.player.energy},
             "agents": sorted(AGENTS),

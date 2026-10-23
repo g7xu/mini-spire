@@ -3,8 +3,14 @@ name: Fuzzy Wurm Crawler
 source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Fuzzy_Wurm_Crawler (checked 2026-10-23)
 hp: [55, 57]
 moves:
-  acid_goop: {name: Acid Goop, type: attack, damage: 4}
-  inhale:    {name: Inhale,    type: buff,   strength: 7}
+  # Two ids for one move: the cycle is Goop, Inhale, Goop, and the next move is a function of
+  # the last one only.
+  acid_goop:   {name: Acid Goop, type: attack, damage: 4}
+  inhale:      {name: Inhale,    type: buff,   strength: 7}
+  acid_goop_2: {name: Acid Goop, type: attack, damage: 4}
 pattern:
-  kind: cycle
-  moves: [acid_goop, inhale, acid_goop]
+  start: acid_goop
+  next:
+    acid_goop: inhale
+    inhale: acid_goop_2
+    acid_goop_2: acid_goop

@@ -1,0 +1,14 @@
+id: vine_shambler
+name: Vine Shambler
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Vine_Shambler (checked 2026-10-23)
+hp: [61, 61]
+moves:
+  swipe:          {name: Swipe,          type: attack, damage: 6, hits: 2}
+  grasping_vines: {name: Grasping Vines, type: attack, damage: 8, tangled: 1}
+  chomp:          {name: Chomp,          type: attack, damage: 16}
+pattern:
+  start: swipe
+  next:
+    swipe: grasping_vines
+    grasping_vines: chomp
+    chomp: swipe

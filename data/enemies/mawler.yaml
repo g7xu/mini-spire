@@ -7,8 +7,10 @@ moves:
   rip_and_tear: {name: Rip and Tear, type: attack, damage: 14}
   roar:         {name: Roar,         type: debuff, vulnerable: 3}
 pattern:
-  kind: random_no_repeat
-  opener: claw
-  moves: [claw, rip_and_tear, roar]
+  start: claw
+  next:
+    claw:         {pick: {claw: 1, rip_and_tear: 1, roar: 1}}
+    rip_and_tear: {pick: {claw: 1, rip_and_tear: 1, roar: 1}}
+    roar:         {pick: {claw: 1, rip_and_tear: 1, roar: 1}}
+  no_repeat: true
   once_per_fight: [roar]
-  # ASSUMPTION: after Roar is spent, picks uniformly between the other two minus the last move.

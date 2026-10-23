@@ -9,7 +9,7 @@ from tests.conftest import idx
 
 
 def test_new_combat_draws_five_from_ten(data, rng):
-    s = new_combat(data, "nibbit", hp=80, max_hp=80, rng=rng)
+    s = new_combat(data, "lone_nibbit", hp=80, max_hp=80, rng=rng)
     assert len(s.player.hand) == 5
     assert len(s.player.draw) == 5
     assert s.player.energy == 3

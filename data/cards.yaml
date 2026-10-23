@@ -30,3 +30,19 @@ cards:
     cost: 2
     damage: 8
     vulnerable: 2
+
+  # Status cards that enemies shuffle into the discard pile. They last one fight.
+  slimed:
+    name: Slimed
+    source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Slimed
+    type: status
+    cost: 1
+    draw: 1
+    exhaust: true
+  dazed:
+    name: Dazed
+    source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Dazed
+    type: status
+    cost: 0
+    unplayable: true
+    ethereal: true
