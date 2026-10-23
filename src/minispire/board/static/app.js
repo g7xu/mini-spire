@@ -109,7 +109,7 @@ const explain = (rec, i) => {
   const cid = p.hand[a.hand_index];
   if (cid === "defend") return `${who} plays ${what}: block ${p.block} is below the incoming ${rec.incoming}, and it always blocks first.`;
   const e = rec.state.enemies[a.target];
-  const blocked = p.block >= rec.incoming ? `block ${p.block} already covers the incoming ${rec.incoming}` : "no Defend is left to play";
+  const blocked = rec.incoming === 0 ? "nothing is attacking this turn" : p.block >= rec.incoming ? `block ${p.block} already covers the incoming ${rec.incoming}` : "no Defend is left to play";
   if (cid === "bash") return `${who} plays ${what}: ${blocked}, so it Bashes the biggest enemy to make it vulnerable.`;
   const dmg = Math.floor((6 + p.strength) * (p.shrink_from !== null ? 0.7 : 1) * (e.vulnerable > 0 ? 1.5 : 1));
   if (dmg >= e.hp + e.block) return `${who} plays ${what}: ${dmg} damage finishes it.`;
