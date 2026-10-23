@@ -5,6 +5,10 @@
 const $ = (id) => document.getElementById(id);
 const api = async (path, body) => {
   const res = await fetch(path, body ? { method: "POST", body: JSON.stringify(body) } : undefined);
+  if (res.status === 401) {
+    location.href = "/login";
+    throw new Error("signed out");
+  }
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || res.statusText);
   return json;
@@ -22,7 +26,8 @@ const S = {
   playing: false,
   timer: null,
   speed: 1,
-  session: null,
+  live: null, // play mode: {seed, agent, actions}
+  busy: false,
   history: [], // play mode: records so far, last is current
   advise: true,
   target: 0,
@@ -427,29 +432,35 @@ function render() {
 
 // ---------- replay ----------
 
-async function loadReplays() {
-  S.replays = await api("/api/replays");
-  const sel = $("replay-agent");
-  sel.innerHTML = S.replays.map((r) => `<option value="${esc(r.agent)}">${esc(r.agent)}</option>`).join("");
-  if (!S.replays.length) {
-    $("seed-list").innerHTML = `<div class="empty">No logs in runs/. Run scripts/run_eval.py --log to create one.</div>`;
-    return;
-  }
-  S.replayAgent = S.replayAgent && S.replays.some((r) => r.agent === S.replayAgent) ? S.replayAgent : S.replays[0].agent;
-  sel.value = S.replayAgent;
+// Seeds start at the evaluation range and load a page at a time; each summary is a full run
+// the server plays on request.
+const EVAL_SEED_START = 100000;
+const PAGE = 50;
+
+async function loadSeeds(more = false) {
+  const start = more ? EVAL_SEED_START + S.replays.length : EVAL_SEED_START;
+  const page = await api(`/api/replays?agent=${encodeURIComponent(S.replayAgent)}&start=${start}&count=${PAGE}`);
+  S.replays = more ? S.replays.concat(page) : page;
   renderSeeds();
-  const first = S.replays.find((r) => r.agent === S.replayAgent).seeds[0];
-  if (first && S.replaySeed === null) await loadReplay(first.seed);
+}
+
+async function loadReplays() {
+  const sel = $("replay-agent");
+  sel.innerHTML = S.meta.agents.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
+  S.replayAgent = S.meta.agents.includes("greedy") ? "greedy" : S.meta.agents[0];
+  sel.value = S.replayAgent;
+  await loadSeeds();
+  if (S.replaySeed === null && S.replays.length) await loadReplay(S.replays[0].seed);
 }
 
 function renderSeeds() {
-  const r = S.replays.find((x) => x.agent === S.replayAgent);
-  $("seed-list").innerHTML = r.seeds
-    .map((s) => {
-      const mark = s.cleared === undefined ? "" : s.cleared ? `<span class="ok">won, ${s.final_hp} HP</span>` : `<span class="ko">lost</span>`;
-      return `<div class="${s.seed === S.replaySeed ? "active" : ""}" data-seed="${s.seed}"><span>${s.seed}</span>${mark}</div>`;
-    })
-    .join("");
+  $("seed-list").innerHTML =
+    S.replays
+      .map((s) => {
+        const mark = s.cleared ? `<span class="ok">won, ${s.final_hp} HP</span>` : `<span class="ko">lost</span>`;
+        return `<div class="${s.seed === S.replaySeed ? "active" : ""}" data-seed="${s.seed}"><span>${s.seed}</span>${mark}</div>`;
+      })
+      .join("") + `<div class="more" data-more="1">Show ${PAGE} more seeds</div>`;
 }
 
 async function loadReplay(seed) {
@@ -486,31 +497,42 @@ function start() {
 
 // ---------- play ----------
 
+// A live game is its seed, its agent and the legal-action indices taken so far. The server keeps
+// nothing: every request sends the whole list and gets back the records after the last move.
+async function live(actions, auto) {
+  if (S.busy) return;
+  S.busy = true;
+  try {
+    const res = await api("/api/live", { seed: S.live.seed, agent: S.live.agent, actions, auto });
+    S.live.actions = res.actions;
+    // With no moves sent, the records start at the opening decision, so they replace the history.
+    S.history = actions.length ? S.history.concat(res.records) : res.records;
+    S.history.forEach((rec, k) => (rec.taken = S.live.actions[k]));
+    const rec = current();
+    if (!rec.state.enemies[S.target] || rec.state.enemies[S.target].hp <= 0) S.target = 0;
+    render();
+  } finally {
+    S.busy = false;
+  }
+}
+
 async function newRun() {
-  const seed = parseInt($("play-seed").value || "0", 10);
-  const agent = $("play-agent").value;
-  const { session, record } = await api("/api/live/new", { seed, agent });
-  S.session = session;
-  S.history = [record];
+  const seed = Math.max(0, parseInt($("play-seed").value || "0", 10) || 0);
+  S.live = { seed, agent: $("play-agent").value, actions: [] };
+  S.history = [];
   S.target = 0;
-  render();
+  await live([]);
 }
 
 async function playAction(i) {
   const rec = current();
-  if (!S.session || !rec || rec.done) return;
-  rec.taken = i;
-  const { record } = await api("/api/live/step", { session: S.session, action: i });
-  S.history.push(record);
-  if (!record.state.enemies[S.target] || record.state.enemies[S.target].hp <= 0) S.target = 0;
-  render();
+  if (!S.live || !rec || rec.done || i === null || i === undefined) return;
+  await live(S.live.actions.concat([i]));
 }
 
 async function agentFinishesFight() {
-  const fight = current() && current().fight;
-  while (current() && !current().done && current().fight === fight) {
-    await playAction(current().suggestion);
-  }
+  if (!S.live || !current() || current().done) return;
+  await live(S.live.actions, "fight");
 }
 
 // ---------- wiring ----------
@@ -541,15 +563,16 @@ async function main() {
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => setMode(t.dataset.mode)));
   $("replay-agent").addEventListener("change", async (e) => {
     S.replayAgent = e.target.value;
-    S.replaySeed = null;
-    renderSeeds();
-    const first = S.replays.find((r) => r.agent === S.replayAgent).seeds[0];
-    if (first) await loadReplay(first.seed);
+    const seed = S.replaySeed;
+    await loadSeeds();
+    await loadReplay(seed ?? EVAL_SEED_START);
   });
   $("seed-list").addEventListener("click", (e) => {
+    if (e.target.closest("[data-more]")) return loadSeeds(true);
     const row = e.target.closest("[data-seed]");
     if (row) loadReplay(parseInt(row.dataset.seed, 10));
   });
+  $("sign-out").hidden = !S.meta.auth;
   $("first").addEventListener("click", () => seek(0));
   $("prev").addEventListener("click", () => seek(S.pos - 1));
   $("next").addEventListener("click", () => seek(S.pos + 1));

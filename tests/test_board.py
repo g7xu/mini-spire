@@ -1,50 +1,57 @@
 import http.client
 import json
 import threading
+from urllib.parse import urlencode
 
 import pytest
 
 from minispire.agents import GreedyAgent
+from minispire.board import auth
 from minispire.board.server import Board, make_server
-from minispire.evaluate import evaluate, summarize, write_csv
+from minispire.evaluate import play_run
+
+
+def serve(board):
+    srv = make_server(board, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
 
 
 @pytest.fixture(scope="module")
-def runs_dir(tmp_path_factory):
-    from minispire.data import load_data
-
-    data = load_data()
-    d = tmp_path_factory.mktemp("runs")
-    rows = evaluate(data, GreedyAgent(), [100000, 100001], log_path=d / "greedy.jsonl")
-    write_csv(rows, d / "greedy.csv")
-    return d
-
-
-@pytest.fixture(scope="module")
-def server(data, runs_dir):
-    srv = make_server(Board(data=data, runs_dir=runs_dir), port=0)
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
+def server(data):
+    srv = serve(Board(data=data))
     yield srv
     srv.shutdown()
 
 
-def call(server, method, path, body=None):
+@pytest.fixture(scope="module")
+def locked(data):
+    srv = serve(Board(data=data, password="correct horse"))
+    yield srv
+    srv.shutdown()
+
+
+def request(server, method, path, body=None, headers=None):
     conn = http.client.HTTPConnection(*server.server_address)
-    conn.request(method, path, body=json.dumps(body) if body is not None else None)
+    conn.request(method, path, body=body, headers=headers or {})
     res = conn.getresponse()
-    payload = json.loads(res.read())
+    payload = res.read()
     conn.close()
-    return res.status, payload
+    return res, payload
+
+
+def call(server, method, path, body=None, cookie=None):
+    headers = {"Cookie": cookie} if cookie else {}
+    res, payload = request(
+        server, method, path, json.dumps(body) if body is not None else None, headers
+    )
+    return res.status, json.loads(payload) if payload else None
 
 
 def test_index_page_and_static(server):
-    conn = http.client.HTTPConnection(*server.server_address)
-    conn.request("GET", "/")
-    res = conn.getresponse()
-    assert res.status == 200 and b"Mini-Spire board" in res.read()
-    conn.request("GET", "/static/../server.py")
-    assert conn.getresponse().status == 404
+    res, body = request(server, "GET", "/")
+    assert res.status == 200 and b"Mini-Spire board" in body
+    assert request(server, "GET", "/static/../server.py")[0].status == 404
 
 
 def test_meta(server):
@@ -52,18 +59,19 @@ def test_meta(server):
     assert status == 200
     assert {"strike", "defend", "bash", "slimed", "dazed"} == set(meta["cards"])
     assert len(meta["enemies"]) == 21 and len(meta["encounters"]) == 16
-    assert meta["fights"] == 3
+    assert meta["fights"] == 3 and meta["auth"] is False
     assert "greedy" in meta["agents"]
 
 
-def test_replays_and_replay(server):
-    status, replays = call(server, "GET", "/api/replays")
+def test_replay_summaries_match_the_engine(server, data):
+    status, seeds = call(server, "GET", "/api/replays?agent=greedy&start=100000&count=3")
     assert status == 200
-    assert [r["agent"] for r in replays] == ["greedy"]
-    seeds = replays[0]["seeds"]
-    assert [s["seed"] for s in seeds] == [100000, 100001]
-    assert seeds[0]["cleared"] == 1
+    assert [s["seed"] for s in seeds] == [100000, 100001, 100002]
+    for s in seeds:
+        assert s["cleared"] == int(play_run(data, GreedyAgent(), s["seed"]).won)
 
+
+def test_replay_records(server):
     status, recs = call(server, "GET", "/api/replay?agent=greedy&seed=100001")
     assert status == 200
     assert all(r["seed"] == 100001 for r in recs)
@@ -71,46 +79,86 @@ def test_replays_and_replay(server):
     assert len(recs[0]["legal"]) == len(recs[0]["actions"])
     last = recs[-1]
     assert last["done"] and last["legal"] == [] and last["chosen"] is None
-    assert len(last["results"]) == 3
-
-    assert call(server, "GET", "/api/replay?agent=greedy&seed=5")[0] == 404
-    assert call(server, "GET", "/api/replay?agent=nobody&seed=100000")[0] == 404
-    assert call(server, "GET", "/api/replay?agent=..%2F..%2Fgreedy&seed=100000")[0] == 404
+    for bad in ("agent=nobody&seed=1", "agent=greedy&seed=x", "agent=greedy&seed=-1"):
+        assert call(server, "GET", f"/api/replay?{bad}")[0] == 400
 
 
-def test_live_session_plays_to_the_end(server):
-    status, payload = call(server, "POST", "/api/live/new", {"seed": 3, "agent": "greedy"})
-    assert status == 200
-    sid, rec = payload["session"], payload["record"]
-    assert rec["suggestion"] is not None and rec["incoming"] >= 0
-    steps = 0
+def test_live_replays_moves_from_the_seed(server):
+    status, res = call(server, "POST", "/api/live", {"seed": 3, "agent": "greedy", "actions": []})
+    assert status == 200 and len(res["records"]) == 1
+    rec = res["records"][0]
+    actions = []
     while not rec["done"]:
-        status, payload = call(
-            server, "POST", "/api/live/step", {"session": sid, "action": rec["suggestion"]}
+        actions.append(rec["suggestion"])
+        status, res = call(
+            server, "POST", "/api/live", {"seed": 3, "agent": "greedy", "actions": actions}
         )
-        assert status == 200
-        rec = payload["record"]
-        steps += 1
-        assert steps < 500
-    assert rec["done"] and rec["legal"] == []
-    assert len(rec["results"]) == 3 if rec["won"] else 1 <= len(rec["results"]) <= 3
+        assert status == 200 and res["actions"] == actions
+        rec = res["records"][-1]
+        assert len(actions) < 500
+    # Following the agent's suggestions reproduces the logged greedy run exactly.
+    status, logged = call(server, "GET", "/api/replay?agent=greedy&seed=3")
+    assert [r["chosen"] for r in logged[:-1]] == actions
+    assert rec["state"] == logged[-1]["state"]
 
-    assert call(server, "POST", "/api/live/step", {"session": sid, "action": 0})[0] == 400
+
+def test_live_auto_finishes_the_fight(server):
+    status, res = call(
+        server, "POST", "/api/live", {"seed": 3, "agent": "greedy", "actions": [], "auto": "fight"}
+    )
+    assert status == 200
+    recs = res["records"]
+    assert recs[0]["fight"] == 0 and len(res["actions"]) == len(recs) - 1
+    assert recs[-1]["fight"] == 1 or recs[-1]["done"]
 
 
 def test_live_rejects_bad_input(server):
-    assert call(server, "POST", "/api/live/new", {"seed": 1, "agent": "nope"})[0] == 400
-    _, payload = call(server, "POST", "/api/live/new", {"seed": 1, "agent": "random"})
-    assert (
-        call(server, "POST", "/api/live/step", {"session": payload["session"], "action": 99})[0]
-        == 400
-    )
-    assert call(server, "POST", "/api/live/step", {"session": "zzz", "action": 0})[0] == 404
+    for body in (
+        {"seed": 1, "agent": "nope", "actions": []},
+        {"seed": 1, "agent": "random", "actions": [99]},
+        {"seed": 1, "agent": "random", "actions": "0"},
+        {"seed": 1, "agent": "random", "actions": [], "auto": "forever"},
+    ):
+        assert call(server, "POST", "/api/live", body)[0] == 400
 
 
-def test_summarize_matches_terminal_record(data):
-    from minispire.evaluate import play_run
+def test_locked_board_requires_the_password(locked):
+    assert call(locked, "GET", "/api/meta")[0] == 401
+    res, _ = request(locked, "GET", "/")
+    assert res.status == 303 and res.getheader("Location") == "/login"
+    res, body = request(locked, "GET", "/login")
+    assert res.status == 200 and b"Team password" in body
 
-    run = play_run(data, GreedyAgent(), 100000)
-    row = summarize(run, 100000, "greedy", 3)
-    assert row["cleared"] == int(run.won)
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    res, _ = request(locked, "POST", "/api/login", urlencode({"password": "wrong"}), form)
+    assert res.status == 303 and res.getheader("Location") == "/login?error=1"
+    assert res.getheader("Set-Cookie") is None
+
+    res, _ = request(locked, "POST", "/api/login", urlencode({"password": "correct horse"}), form)
+    assert res.status == 303 and res.getheader("Location") == "/"
+    cookie = res.getheader("Set-Cookie").split(";")[0]
+    assert "HttpOnly" in res.getheader("Set-Cookie")
+    status, meta = call(locked, "GET", "/api/meta", cookie=cookie)
+    assert status == 200 and meta["auth"] is True
+
+    forged = f"{auth.COOKIE}=9999999999.{'0' * 64}"
+    assert call(locked, "GET", "/api/meta", cookie=forged)[0] == 401
+
+
+def test_tokens_expire_and_bind_to_the_password():
+    token = auth.make_token("pw", now=1000)
+    assert auth.token_valid("pw", token, now=1001)
+    assert not auth.token_valid("pw", token, now=1000 + auth.LIFETIME + 1)
+    assert not auth.token_valid("other", token, now=1001)
+    assert not auth.token_valid("pw", "garbage", now=1001)
+
+
+def test_hosted_without_a_password_fails_closed(data, monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("BOARD_PASSWORD", raising=False)
+    srv = serve(Board.from_env(data))
+    try:
+        assert request(srv, "GET", "/")[0].status == 503
+        assert request(srv, "GET", "/api/meta")[0].status == 503
+    finally:
+        srv.shutdown()
