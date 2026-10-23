@@ -7,55 +7,73 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<main class="layout">
-  <section class="fight" id="fight">
-    <header class="fight-header" id="fight-header">loading…</header>
-    <div class="enemies" id="enemies"></div>
-    <div class="player" id="player"></div>
-    <div class="hand-row">
+<main class="app">
+  <section class="stage" id="stage" aria-label="Battle">
+    <div class="topbar">
+      <span id="top-left">Ironclad</span>
+      <span id="top-mid"></span>
+      <span id="top-right"></span>
+    </div>
+    <div class="field">
+      <div class="side player-side" id="player-side"></div>
+      <div class="side enemy-side" id="enemy-side"></div>
+    </div>
+    <div class="bottom">
+      <div class="corner left">
+        <div class="energy-orb" id="energy"><b>3</b><small>/3</small></div>
+        <div class="pile" id="draw"><b>0</b><span>Draw</span></div>
+      </div>
       <div class="hand" id="hand"></div>
-      <button class="end-turn" id="end-turn" disabled>End turn</button>
+      <div class="corner right">
+        <button class="end-turn" id="end-turn" disabled>End turn</button>
+        <div class="pile" id="discard"><b>0</b><span>Discard</span></div>
+      </div>
     </div>
     <div class="banner" id="banner" hidden></div>
   </section>
 
-  <aside class="panel">
+  <aside class="board" aria-label="Commentary">
     <nav class="tabs">
       <button class="tab active" data-mode="replay">Replay</button>
       <button class="tab" data-mode="play">Play</button>
     </nav>
 
-    <div class="mode" id="mode-replay">
-      <label>Agent <select id="replay-agent"></select></label>
+    <div class="controls" id="mode-replay">
+      <div class="row">
+        <label>Agent <select id="replay-agent"></select></label>
+        <span class="pos" id="pos"></span>
+      </div>
       <div class="seeds" id="seed-list"></div>
       <div class="transport">
-        <button id="first" title="first (Home)">⏮</button>
-        <button id="prev" title="previous (←)">◀</button>
-        <button id="toggle" title="play/pause (space)">▶</button>
-        <button id="next" title="next (→)">▶|</button>
-        <button id="last" title="last (End)">⏭</button>
-        <span class="pos" id="pos">– / –</span>
+        <button id="first" title="First (Home)">⏮</button>
+        <button id="prev" title="Previous (←)">◀</button>
+        <button id="toggle" title="Play / pause (space)">▶</button>
+        <button id="next" title="Next (→)">▶|</button>
+        <button id="last" title="Last (End)">⏭</button>
+        <label class="speed"><input type="range" id="speed" min="0.25" max="4" step="0.25" value="1"><span id="speed-val">1</span>/s</label>
       </div>
-      <label class="speed">Speed <input type="range" id="speed" min="0.25" max="4" step="0.25" value="1"> <span id="speed-val">1×</span>/s</label>
     </div>
 
-    <div class="mode" id="mode-play" hidden>
+    <div class="controls" id="mode-play" hidden>
       <div class="row">
         <label>Seed <input type="number" id="play-seed" value="0" min="0"></label>
         <label>Agent <select id="play-agent"></select></label>
         <button id="new-run">New run</button>
       </div>
       <div class="row">
-        <label class="check"><input type="checkbox" id="advise" checked> Advise</label>
+        <label class="check"><input type="checkbox" id="advise" checked> Show the agent's pick</label>
         <button id="agent-step">Agent plays one</button>
         <button id="agent-fight">Agent finishes fight</button>
       </div>
-      <p class="hint">Click a card or End turn to play. Advise marks the agent's pick.</p>
     </div>
 
-    <section class="actions">
-      <header><span>Actions</span><span class="incoming" id="incoming"></span></header>
-      <ol id="action-list"></ol>
+    <section class="commentary">
+      <h2 id="c-title"></h2>
+      <p id="c-situation"></p>
+      <p id="c-agent" class="agent-line"></p>
+      <ol id="action-list" class="action-list"></ol>
+      <h3>What happened</h3>
+      <ul id="log" class="log"></ul>
     </section>
   </aside>
 </main>
