@@ -53,7 +53,7 @@ We model a whole run as an MDP (Kochenderfer et al., 2022). Each card played cha
 
 ## Sketches of (potential) solutions
 
-We will write a Python simulator of Mini-Spire with 3 first-act enemies and compare a few agents:
+We will write a Python simulator of Mini-Spire covering every Overgrowth weak and normal encounter (21 enemy types) and compare a few agents:
 
 - a random player;
 - a greedy rule-based player (block the incoming attack, then Bash, then Strike);
