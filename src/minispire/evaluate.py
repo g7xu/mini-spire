@@ -13,7 +13,7 @@ import numpy as np
 
 from minispire.agents.base import Agent
 from minispire.data import GameData
-from minispire.engine.combat import legal_actions
+from minispire.engine.combat import incoming_damage, legal_actions
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import Action, EndTurn, RunState
 
@@ -32,6 +32,42 @@ def action_label(s, a: Action) -> str:
     return card if a.target is None else f"{card}->{a.target}"
 
 
+def decision_record(
+    data: GameData,
+    run: RunState,
+    agent_name: str,
+    seed: int,
+    legal: list[Action],
+    values: list[float] | None,
+    chosen: int | None,
+) -> dict:
+    """One JSON-ready snapshot of a decision point. The board renders exactly this shape; a
+    finished run gets one last record with no legal actions."""
+    s = run.combat
+    fight = min(run.fight_index, len(run.encounters) - 1)
+    return {
+        "seed": seed,
+        "agent": agent_name,
+        "fight": fight,
+        "encounter": run.encounters[fight],
+        "turn": s.turn,
+        "state": asdict(s),
+        "legal": [action_label(s, a) for a in legal],
+        "actions": [
+            {"end": True}
+            if isinstance(a, EndTurn)
+            else {"hand_index": a.hand_index, "target": a.target}
+            for a in legal
+        ],
+        "values": values,
+        "chosen": chosen,
+        "incoming": incoming_damage(data, s) if not s.done else 0,
+        "done": run.done,
+        "won": run.won,
+        "results": [asdict(r) for r in run.results],
+    }
+
+
 def play_run(data: GameData, agent: Agent, seed: int, log: IO[str] | None = None) -> RunState:
     # The engine and the agent draw from separate streams so that a random agent's
     # choices never perturb the encounters and draws another agent sees for this seed.
@@ -43,23 +79,11 @@ def play_run(data: GameData, agent: Agent, seed: int, log: IO[str] | None = None
         values = agent.action_values(data, run.combat, legal)
         action = agent.act(data, run.combat, legal, agent_rng)
         if log is not None:
-            log.write(
-                json.dumps(
-                    {
-                        "seed": seed,
-                        "agent": agent.name,
-                        "fight": run.fight_index,
-                        "encounter": run.encounters[run.fight_index],
-                        "turn": run.combat.turn,
-                        "state": asdict(run.combat),
-                        "legal": [action_label(run.combat, a) for a in legal],
-                        "values": values,
-                        "chosen": legal.index(action),
-                    }
-                )
-                + "\n"
-            )
+            rec = decision_record(data, run, agent.name, seed, legal, values, legal.index(action))
+            log.write(json.dumps(rec) + "\n")
         run = run_step(data, run, action, rng)
+    if log is not None:
+        log.write(json.dumps(decision_record(data, run, agent.name, seed, [], None, None)) + "\n")
     return run
 
 

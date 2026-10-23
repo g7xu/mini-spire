@@ -20,7 +20,7 @@ data/*.yaml ──► minispire.data (load + validate) ──► GameData
             └──────────────► minispire.evaluate ◄──────┘
                              seeded runs → CSV rows + JSONL decisions
                                         │
-                   scripts/run_eval.py  scripts/play.py  (board, later: reads JSONL)
+                   scripts/run_eval.py  scripts/play.py  minispire.board (replay + live)
 ```
 
 Three rules hold everything apart:
@@ -120,10 +120,35 @@ one-line edit plus a test update.
  "values": null, "chosen": 1}
 ```
 
-`state` is `dataclasses.asdict(CombatState)`. `values` is the agent's score per legal action
-when it has one (the DQN's Q-values); the board's per-action bars read this field. This JSONL
-is the contract between the engine side and the board: the board's first version is a replay
-viewer over it and needs no live engine.
+`state` is `dataclasses.asdict(CombatState)`. `actions` mirrors `legal` in structured form
+(`{hand_index, target}` or `{end: true}`) so a UI can map a card click to a legal index.
+`values` is the agent's score per legal action when it has one (the DQN's Q-values); the
+board's per-action bars read this field. `incoming` is the damage the player takes this turn
+with zero block. Each run ends with one **terminal record**: `legal: []`, `chosen: null`,
+`done: true`, `won`, and `results` (one entry per finished fight). `evaluate.decision_record`
+is the single builder of this shape; the live server uses it too.
+
+## Board
+
+`scripts/serve_board.py` serves `minispire/board/static/` and a JSON API from stdlib
+`http.server`; no framework, no build step, no dependencies. The page is a pure function of one
+decision record: replay mode walks the records of a seed from `runs/<agent>.jsonl`, play mode
+asks the server for the next record after each action. Both modes draw the same way.
+
+| Route | Returns |
+|---|---|
+| `GET /api/meta` | card and enemy specs for rendering, agent names, fight count |
+| `GET /api/replays` | per log: agent, seeds, and `cleared` / `final_hp` from the matching CSV |
+| `GET /api/replay?agent=&seed=` | that seed's records, terminal record last |
+| `POST /api/live/new {seed, agent}` | `{session, record}`; the record also carries `suggestion` (index of the agent's pick) |
+| `POST /api/live/step {session, action}` | `{record}`; 400 on an illegal index |
+
+Replay logs are indexed by byte offset per seed on first use, so loading a seed reads only
+its lines. Live sessions are in-memory, at most 32. The server binds 127.0.0.1 only and
+renders names from `data/` YAML into HTML without escaping; it is a local single-user tool.
+
+Multi-enemy readiness: the page iterates `state.enemies`, clicking an enemy tile selects the
+target, and a card click resolves to the legal action with that target.
 
 ## Baseline (MVP, 1,000 eval seeds)
 
@@ -158,5 +183,4 @@ The simulator is not the contribution; the controlled comparison on a fixed seed
   iterate over `enemies`; what is missing is the data and `new_combat` building more than one.
 - `env.py` (observation vector, action mask over `hand_slot × target + end`, reward) and the DQN.
   Fix the action encoding before writing it: hand size varies, the network's output cannot.
-- The board. Start from the JSONL replay viewer.
 - Ascension scaling, upgrades, relics beyond Burning Blood, potions, cards beyond the starter three.

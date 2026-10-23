@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini-Spire board</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="layout">
+  <section class="fight" id="fight">
+    <header class="fight-header" id="fight-header">loading…</header>
+    <div class="enemies" id="enemies"></div>
+    <div class="player" id="player"></div>
+    <div class="hand-row">
+      <div class="hand" id="hand"></div>
+      <button class="end-turn" id="end-turn" disabled>End turn</button>
+    </div>
+    <div class="banner" id="banner" hidden></div>
+  </section>
+
+  <aside class="panel">
+    <nav class="tabs">
+      <button class="tab active" data-mode="replay">Replay</button>
+      <button class="tab" data-mode="play">Play</button>
+    </nav>
+
+    <div class="mode" id="mode-replay">
+      <label>Agent <select id="replay-agent"></select></label>
+      <div class="seeds" id="seed-list"></div>
+      <div class="transport">
+        <button id="first" title="first (Home)">⏮</button>
+        <button id="prev" title="previous (←)">◀</button>
+        <button id="toggle" title="play/pause (space)">▶</button>
+        <button id="next" title="next (→)">▶|</button>
+        <button id="last" title="last (End)">⏭</button>
+        <span class="pos" id="pos">– / –</span>
+      </div>
+      <label class="speed">Speed <input type="range" id="speed" min="0.25" max="4" step="0.25" value="1"> <span id="speed-val">1×</span>/s</label>
+    </div>
+
+    <div class="mode" id="mode-play" hidden>
+      <div class="row">
+        <label>Seed <input type="number" id="play-seed" value="0" min="0"></label>
+        <label>Agent <select id="play-agent"></select></label>
+        <button id="new-run">New run</button>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="advise" checked> Advise</label>
+        <button id="agent-step">Agent plays one</button>
+        <button id="agent-fight">Agent finishes fight</button>
+      </div>
+      <p class="hint">Click a card or End turn to play. Advise marks the agent's pick.</p>
+    </div>
+
+    <section class="actions">
+      <header><span>Actions</span><span class="incoming" id="incoming"></span></header>
+      <ol id="action-list"></ol>
+    </section>
+  </aside>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -20,7 +20,16 @@ Evaluate an agent over the 1,000 fixed evaluation seeds; writes `runs/<agent>.cs
 uv run python scripts/run_eval.py --agent greedy --n 1000
 ```
 
-Play a run yourself in the terminal, with the greedy agent's pick marked on each turn:
+Open the board (replay logged runs by seed, or play live with the agent's pick marked), then
+visit http://127.0.0.1:8765:
+
+```bash
+uv run python scripts/serve_board.py
+```
+
+Replays need a log: `scripts/run_eval.py ... --log` writes `runs/<agent>.jsonl`.
+
+Play a run in the terminal instead:
 
 ```bash
 uv run python scripts/play.py --agent greedy --seed 0
