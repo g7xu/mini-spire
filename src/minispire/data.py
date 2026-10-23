@@ -78,19 +78,13 @@ class GameData:
 
 def load_data(root: Path = DATA_DIR) -> GameData:
     cards_doc = _read(root / "cards.yaml")
-    cards = {
-        cid: CardSpec(id=cid, **raw) for cid, raw in cards_doc["cards"].items()
-    }
-    player = PlayerSpec(
-        **{k: v for k, v in cards_doc["player"].items() if k != "relic"}
-    )
+    cards = {cid: CardSpec(id=cid, **raw) for cid, raw in cards_doc["cards"].items()}
+    player = PlayerSpec(**{k: v for k, v in cards_doc["player"].items() if k != "relic"})
 
     enemies: dict[str, EnemySpec] = {}
     for path in sorted((root / "enemies").glob("*.yaml")):
         raw = _read(path)
-        moves = {
-            mid: Move(id=mid, **m) for mid, m in raw["moves"].items()
-        }
+        moves = {mid: Move(id=mid, **m) for mid, m in raw["moves"].items()}
         p = raw["pattern"]
         pattern = Pattern(
             kind=p["kind"],

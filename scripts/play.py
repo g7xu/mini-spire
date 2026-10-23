@@ -19,7 +19,9 @@ def render(data: GameData, run: RunState) -> str:
     s = run.combat
     p = s.player
     enemy_name = data.enemies[run.encounters[run.fight_index]].name
-    lines = [f"=== Fight {run.fight_index + 1}/{len(run.encounters)}: {enemy_name}   turn {s.turn} ==="]
+    lines = [
+        f"=== Fight {run.fight_index + 1}/{len(run.encounters)}: {enemy_name}   turn {s.turn} ==="
+    ]
     for e in s.enemies:
         spec = data.enemies[e.kind]
         status = f"HP {e.hp}/{e.max_hp}"

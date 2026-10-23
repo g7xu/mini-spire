@@ -19,21 +19,40 @@ def intents_over(data, enemy, turns, rng):
 
 def test_nibbit_cycles(data, rng):
     assert intents_over(data, "nibbit", 7, rng) == [
-        "butt", "hesitant_slice", "hiss", "butt", "hesitant_slice", "hiss", "butt",
+        "butt",
+        "hesitant_slice",
+        "hiss",
+        "butt",
+        "hesitant_slice",
+        "hiss",
+        "butt",
     ]
 
 
 def test_beetle_opens_with_shrinker_then_alternates(data, rng):
     assert intents_over(data, "shrinker_beetle", 6, rng) == [
-        "shrinker", "chomp", "stomp", "chomp", "stomp", "chomp",
+        "shrinker",
+        "chomp",
+        "stomp",
+        "chomp",
+        "stomp",
+        "chomp",
     ]
 
 
 def test_wurm_cycle_and_strength_carries(data, make_state, rng):
     assert intents_over(data, "fuzzy_wurm_crawler", 7, rng) == [
-        "acid_goop", "inhale", "acid_goop", "acid_goop", "inhale", "acid_goop", "acid_goop",
+        "acid_goop",
+        "inhale",
+        "acid_goop",
+        "acid_goop",
+        "inhale",
+        "acid_goop",
+        "acid_goop",
     ]
-    s = make_state(enemy="fuzzy_wurm_crawler", hand=("strike",) * 5, draw=("defend",) * 4 + ("bash",))
+    s = make_state(
+        enemy="fuzzy_wurm_crawler", hand=("strike",) * 5, draw=("defend",) * 4 + ("bash",)
+    )
     s = step(data, s, EndTurn(), rng)  # Acid Goop 4
     s = step(data, s, EndTurn(), rng)  # Inhale +7
     s = step(data, s, EndTurn(), rng)  # Acid Goop 11

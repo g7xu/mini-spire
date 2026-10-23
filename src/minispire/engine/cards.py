@@ -24,7 +24,9 @@ def card_damage(card: CardSpec, player: Player, target: Creature) -> int:
 
 def deal_damage(target: Creature, amount: int) -> Creature:
     absorbed = min(target.block, amount)
-    return replace(target, block=target.block - absorbed, hp=max(target.hp - (amount - absorbed), 0))
+    return replace(
+        target, block=target.block - absorbed, hp=max(target.hp - (amount - absorbed), 0)
+    )
 
 
 def apply_card(card: CardSpec, player: Player, enemy: Enemy | None) -> tuple[Player, Enemy | None]:

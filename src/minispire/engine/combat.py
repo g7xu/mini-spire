@@ -143,4 +143,6 @@ def _draw(p: Player, n: int, rng: np.random.Generator) -> Player:
                 break
             draw, discard = discard, []
         hand.append(draw.pop(int(rng.integers(len(draw)))))
-    return replace(p, hand=tuple(sorted(hand)), draw=tuple(sorted(draw)), discard=tuple(sorted(discard)))
+    return replace(
+        p, hand=tuple(sorted(hand)), draw=tuple(sorted(draw)), discard=tuple(sorted(discard))
+    )

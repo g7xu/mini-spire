@@ -13,9 +13,7 @@ def test_new_combat_draws_five_from_ten(data, rng):
     assert len(s.player.hand) == 5
     assert len(s.player.draw) == 5
     assert s.player.energy == 3
-    assert Counter(s.player.hand + s.player.draw) == Counter(
-        {"strike": 5, "defend": 4, "bash": 1}
-    )
+    assert Counter(s.player.hand + s.player.draw) == Counter({"strike": 5, "defend": 4, "bash": 1})
 
 
 def test_discard_reshuffles_into_draw(data, rng):

@@ -60,7 +60,9 @@ def test_block_absorbs_before_hp(data, make_state, rng):
 def test_energy_is_enforced(data, make_state, rng):
     s = make_state(energy=1)
     legal = legal_actions(data, s)
-    assert all(not (isinstance(a, PlayCard) and s.player.hand[a.hand_index] == "bash") for a in legal)
+    assert all(
+        not (isinstance(a, PlayCard) and s.player.hand[a.hand_index] == "bash") for a in legal
+    )
     with pytest.raises(ValueError):
         step(data, s, PlayCard(idx(s, "bash"), 0), rng)
 

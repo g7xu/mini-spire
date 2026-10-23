@@ -32,9 +32,7 @@ def action_label(s, a: Action) -> str:
     return card if a.target is None else f"{card}->{a.target}"
 
 
-def play_run(
-    data: GameData, agent: Agent, seed: int, log: IO[str] | None = None
-) -> RunState:
+def play_run(data: GameData, agent: Agent, seed: int, log: IO[str] | None = None) -> RunState:
     # The engine and the agent draw from separate streams so that a random agent's
     # choices never perturb the encounters and draws another agent sees for this seed.
     rng = np.random.default_rng(seed)
