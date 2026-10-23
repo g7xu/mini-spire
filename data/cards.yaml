@@ -1,0 +1,32 @@
+# Ironclad starter kit. Values are base (Ascension 0), unupgraded.
+# Every number here must carry a source; the engine reads this file and nothing else.
+
+player:
+  source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Ironclad (checked 2026-10-23)
+  max_hp: 80
+  energy: 3
+  draw: 5
+  deck: {strike: 5, defend: 4, bash: 1}
+  relic: Burning Blood
+  relic_heal: 6          # applied after every won fight, capped at max_hp
+
+cards:
+  strike:
+    name: Strike
+    source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Strike_(Ironclad)
+    type: attack
+    cost: 1
+    damage: 6
+  defend:
+    name: Defend
+    source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Defend_(Ironclad)
+    type: skill
+    cost: 1
+    block: 5
+  bash:
+    name: Bash
+    source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Bash
+    type: attack
+    cost: 2
+    damage: 8
+    vulnerable: 2

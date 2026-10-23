@@ -1,0 +1,12 @@
+# Overgrowth pools, restricted to the solo encounters the MVP models.
+# Full weak pool is Nibbit / Group of Slimes / Shrinker Beetle / Fuzzy Wurm Crawler
+# (3 of 4 chosen per run); Group of Slimes is not modelled yet. Mawler is one of
+# the twelve normal-pool encounters.
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Overgrowth (checked 2026-10-23)
+
+pools:
+  easy: [nibbit, shrinker_beetle, fuzzy_wurm_crawler]
+  hard: [mawler]
+
+# One pool name per fight, in order. Within a run, each pool is sampled without replacement.
+fights: [easy, easy, hard]

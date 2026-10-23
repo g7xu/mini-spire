@@ -1,0 +1,11 @@
+id: nibbit
+name: Nibbit
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Nibbit (checked 2026-10-23)
+hp: [42, 46]
+moves:
+  butt:           {name: Butt,           type: attack, damage: 12}
+  hesitant_slice: {name: Hesitant Slice, type: attack, damage: 6, block: 5}
+  hiss:           {name: Hiss,           type: buff,   strength: 2}
+pattern:
+  kind: cycle
+  moves: [butt, hesitant_slice, hiss]   # solo Nibbit opens with Butt

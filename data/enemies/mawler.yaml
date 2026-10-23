@@ -1,0 +1,14 @@
+id: mawler
+name: Mawler
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Mawler (checked 2026-10-23)
+hp: [72, 72]
+moves:
+  claw:         {name: Claw,         type: attack, damage: 4, hits: 2}
+  rip_and_tear: {name: Rip and Tear, type: attack, damage: 14}
+  roar:         {name: Roar,         type: debuff, vulnerable: 3}
+pattern:
+  kind: random_no_repeat
+  opener: claw
+  moves: [claw, rip_and_tear, roar]
+  once_per_fight: [roar]
+  # ASSUMPTION: after Roar is spent, picks uniformly between the other two minus the last move.
