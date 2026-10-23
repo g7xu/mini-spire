@@ -75,6 +75,7 @@ def test_replays_and_replay(server):
 
     assert call(server, "GET", "/api/replay?agent=greedy&seed=5")[0] == 404
     assert call(server, "GET", "/api/replay?agent=nobody&seed=100000")[0] == 404
+    assert call(server, "GET", "/api/replay?agent=..%2F..%2Fgreedy&seed=100000")[0] == 404
 
 
 def test_live_session_plays_to_the_end(server):
