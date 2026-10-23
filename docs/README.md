@@ -7,4 +7,4 @@ Organized by [Diátaxis](https://diataxis.fr): each page is one of the four kind
 | Tutorial | "Can you teach me to…?" | — |
 | How-to | "How do I…?" | — |
 | Reference | "What is…?" | — |
-| Explanation | "Why…?" | — |
+| Explanation | "Why…?" | [Project proposal](explanation/proposal.md) |
