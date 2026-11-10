@@ -1,0 +1,12 @@
+id: brute_raider
+name: Brute Raider
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Ruby_Raiders#Brute_Raider (checked 2026-10-23)
+hp: [30, 33]
+moves:
+  beat: {name: Beat, type: attack, damage: 7}
+  roar: {name: Roar, type: buff,   strength: 3}   # the wiki calls it Clap; datamine says Roar
+pattern:
+  start: beat
+  next:
+    beat: roar
+    roar: beat

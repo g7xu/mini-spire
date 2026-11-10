@@ -1,0 +1,10 @@
+id: snapping_jaxfruit
+name: Snapping Jaxfruit
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Snapping_Jaxfruit (checked 2026-10-23)
+hp: [31, 33]
+moves:
+  energy_orb: {name: Energy Orb, type: attack, damage: 3, strength: 2}   # hits, then gains Strength
+pattern:
+  start: energy_orb
+  next:
+    energy_orb: energy_orb

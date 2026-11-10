@@ -5,3 +5,11 @@ __pycache__/
 runs/
 checkpoints/
 CLAUDE.md
+decompiled/
+*.pck
+*.dll
+.pytest_cache/
+.ruff_cache/
+.vercel/
+.env*
+.vercel

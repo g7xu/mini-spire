@@ -1,0 +1,10 @@
+id: twig_slime_s
+name: Twig Slime (S)
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Slimes#Twig_Slime_(S) (checked 2026-10-23)
+hp: [7, 11]
+moves:
+  tackle: {name: Tackle, type: attack, damage: 4}
+pattern:
+  start: tackle
+  next:
+    tackle: tackle

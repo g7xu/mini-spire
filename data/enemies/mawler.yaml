@@ -1,0 +1,16 @@
+id: mawler
+name: Mawler
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Mawler (checked 2026-10-23)
+hp: [72, 72]
+moves:
+  claw:         {name: Claw,         type: attack, damage: 4, hits: 2}
+  rip_and_tear: {name: Rip and Tear, type: attack, damage: 14}
+  roar:         {name: Roar,         type: debuff, vulnerable: 3}
+pattern:
+  start: claw
+  next:
+    claw:         {pick: {claw: 1, rip_and_tear: 1, roar: 1}}
+    rip_and_tear: {pick: {claw: 1, rip_and_tear: 1, roar: 1}}
+    roar:         {pick: {claw: 1, rip_and_tear: 1, roar: 1}}
+  no_repeat: true
+  once_per_fight: [roar]

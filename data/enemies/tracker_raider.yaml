@@ -1,0 +1,12 @@
+id: tracker_raider
+name: Tracker Raider
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Ruby_Raiders#Tracker_Raider (checked 2026-10-23)
+hp: [21, 25]
+moves:
+  track:   {name: Track,              type: debuff, frail: 2}
+  unleash: {name: Unleash the Hounds, type: attack, damage: 1, hits: 8}
+pattern:
+  start: track
+  next:
+    track: unleash
+    unleash: unleash   # wiki: "Track, then Unleash every turn"; other sources loop back to Track

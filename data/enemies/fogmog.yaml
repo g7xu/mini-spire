@@ -1,0 +1,17 @@
+id: fogmog
+name: Fogmog
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Fogmog (checked 2026-10-23)
+hp: [74, 74]
+moves:
+  illusory_spores: {name: Illusory Spores, type: summon, summon: eye_with_teeth}
+  thwack:          {name: Thwack,          type: attack, damage: 8, strength: 1}
+  # Same move picked at random; its follow-up differs from the scripted Thwack.
+  thwack_random:   {name: Thwack,          type: attack, damage: 8, strength: 1}
+  headbutt:        {name: Headbutt,        type: attack, damage: 14}
+pattern:
+  start: illusory_spores
+  next:
+    illusory_spores: thwack
+    thwack: {pick: {headbutt: 3, thwack_random: 2}}
+    thwack_random: headbutt
+    headbutt: thwack

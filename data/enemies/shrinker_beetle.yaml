@@ -1,0 +1,14 @@
+id: shrinker_beetle
+name: Shrinker Beetle
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Shrinker_Beetle (checked 2026-10-23)
+hp: [38, 40]
+moves:
+  shrinker: {name: Shrinker, type: debuff, shrink: true}   # player attacks -30%, no stacking, gone when it dies
+  chomp:    {name: Chomp,    type: attack, damage: 7}
+  stomp:    {name: Stomp,    type: attack, damage: 13}
+pattern:
+  start: shrinker
+  next:
+    shrinker: chomp   # ASSUMPTION: wiki says "alternates" but not which comes first
+    chomp: stomp
+    stomp: chomp

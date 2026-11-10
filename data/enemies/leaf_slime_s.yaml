@@ -1,0 +1,12 @@
+id: leaf_slime_s
+name: Leaf Slime (S)
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Slimes#Leaf_Slime_(S) (checked 2026-10-23)
+hp: [11, 15]
+moves:
+  tackle: {name: Tackle, type: attack, damage: 3}
+  goop:   {name: Goop,   type: status, add_cards: {slimed: 1}}
+pattern:
+  start: {pick: {tackle: 1, goop: 1}}   # "randomly picks"; 50/50 is the reading, no weights given
+  next:
+    tackle: goop      # "cannot use the same move twice in a row" with two moves = alternate
+    goop: tackle

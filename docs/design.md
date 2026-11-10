@@ -1,0 +1,225 @@
+# Design
+
+How Mini-Spire is put together, what the rules are and where each number came from, and the
+decisions later work (DQN, the board, the real-game bridge) has to respect.
+
+## Architecture
+
+```
+data/*.yaml ──► minispire.data (load + validate) ──► GameData
+                                                       │
+            ┌──────────────────────────────────────────┤
+            ▼                                          ▼
+  minispire.engine                            minispire.agents
+  state   frozen dataclasses                  Agent.act(data, state, legal, rng)
+  cards   card effects, damage formula        random, greedy, (dqn later)
+  enemies intent rules, intent damage                  │
+  combat  new_combat / legal_actions / step            │
+  run     new_run / run_step (3 fights, heal)          │
+            │                                          │
+            └──────────────► minispire.evaluate ◄──────┘
+                             seeded runs → CSV rows + JSONL decisions
+                                        │
+                   scripts/run_eval.py  scripts/play.py  minispire.board (replay + live)
+```
+
+Three rules hold everything apart:
+
+1. **The engine has no numbers.** Every HP, damage, cost and pattern is in `data/`, each with a
+   `source:` line. Changing a value is a YAML edit and a test, never a code change.
+2. **The engine has no rewards.** Reward shaping belongs to the future `env.py` wrapper so it can
+   be tuned without touching the rules, and so random and greedy call the engine directly.
+3. **`step` is pure and takes `rng`.** `step(data, state, action, rng) -> state` returns a new
+   frozen state. Nothing reads global randomness. This is what makes "1,000 seeded runs" mean
+   the same thing for every agent, and makes undo and what-if trivial for the board.
+
+## State and actions
+
+`CombatState(player, enemies, turn)`:
+
+- Every creature: `hp, max_hp, block, strength, vulnerable, weak`.
+- `Player` adds `energy, hand, draw, discard, exhaust, frail, tangled, shrink_from, constrict`.
+  The piles are **sorted tuples**: multisets. The draw pile has no order in the state at all;
+  drawing samples uniformly at draw time. Two states with the same cards in the same piles
+  compare equal, and the hidden draw order cannot leak into an observation. `constrict` is one
+  `(source slot, stacks)` pair per Strangler, so it stops when that slot dies.
+- `Enemy` adds `kind, intent, history, artifact, slippery, minion, illusion, down_since`. The
+  next intent is a function of the last entry in `history`, so pattern state is never stored
+  separately. `down_since` is the round an illusion died in.
+- `enemies` is in slot order, left to right, at most `data.MAX_ENEMIES = 4` (Swarm of Slimes).
+  Slots are stable: a dead enemy keeps its slot, and a summon takes the next one.
+- `CombatState.won` means every non-minion enemy is dead.
+- Actions: `PlayCard(hand_index, target)` (target is `None` for skills) and `EndTurn()`.
+  `legal_actions` enumerates them; `step` raises `ValueError` on an illegal one.
+
+`RunState(encounters, combat, fight_index, hp_at_fight_start, results, done, won)` wraps a
+combat and the carry-over. `results` is one `FightResult(encounter, hp_lost, turns)` per
+finished fight.
+
+## Rules
+
+Values are base Ascension 0. All from slaythespire.wiki.gg, checked 2026-10-23; URLs in `data/`.
+
+| Rule | Value |
+|---|---|
+| Ironclad | 80 HP, 3 energy/turn, draw 5/turn, deck 5 Strike 4 Defend 1 Bash |
+| Burning Blood | +6 HP after each won fight, capped at max HP (applied after the last fight too) |
+| Strike / Defend / Bash | 1: 6 dmg / 1: 5 block / 2: 8 dmg + 2 Vulnerable |
+| Vulnerable | attacks against the target ×1.5 |
+| Weak | the creature's attacks ×0.75 (no Overgrowth enemy applies it) |
+| Shrink | player attacks ×0.7, no stacking, gone when the applier dies |
+| Damage | `floor((base + strength) × shrink × weak × vulnerable)`, one floor at the end, per hit |
+| Frail | block from cards ×0.75, floored; −1 at the end of each player turn |
+| Block | absorbs before HP, per hit for multi-hit attacks |
+| Artifact | each stack negates one debuff application to that enemy (Cubex Construct, 1) |
+| Slippery | a hit that would cost HP costs exactly 1 and uses a stack; a fully blocked hit uses none (Inklet, 1) |
+| Constrict | at the end of the player turn, take X damage (block absorbs it) while the applier lives |
+| Tangled | attack cards cost 1 more; −1 at the end of each player turn |
+| Slimed | status card, cost 1: draw 1, exhaust. Enemies shuffle it into the discard pile |
+| Dazed | status card: unplayable; ethereal, so it exhausts if still in hand at end of turn |
+| Summon | the new enemy takes the next slot and first acts the following round |
+| Illusion | at 0 HP it is down, skips that round, and revives at full HP to act the next round |
+| Minion | does not count towards winning; the fight ends when every non-minion is dead |
+| Turn | ethereal cards exhaust, hand discards → Constrict → Frail/Tangled tick → enemies act in slot order → Vulnerable/Weak tick → turn+1 → player block 0, energy 3, draw 5 |
+| Draw | sample from draw pile; when empty, discard becomes the draw pile mid-draw |
+| Run | `fights: [weak, weak, normal]`: two distinct weak encounters, then one of 12 normal ones, each uniform; enemy HP uniform on its range |
+
+### Assumptions to verify against the decompiled source
+
+The wiki is silent on these. Each is implemented one way and tested, so changing one is a
+one-line edit plus a test update.
+
+| Assumption | Where | Why it matters |
+|---|---|---|
+| Enemy block clears at the start of that enemy's action, so it survives the player's turn | `combat._end_turn` | Nibbit's Hesitant Slice block must absorb next turn's Strikes |
+| Vulnerable ticks at end of round (after enemies act), not on the round it was applied | `combat._end_turn` | Roar's 3 stacks cover 3 enemy attacks, not 2 |
+| Strength is added before Vulnerable multiplies | `cards.card_damage`, `enemies.move_damage` | Wurm at +7 Str vs Vulnerable |
+| Shrinker Beetle alternates Chomp then Stomp after its opener | `data/enemies/shrinker_beetle.yaml` | Which turn needs 13 block |
+| A pick that excludes moves (no-repeat, once-per-fight) renormalises the remaining weights | `enemies.choose` | Mawler after Roar, Flyconid after any move |
+| The two weak fights are distinct encounters | `run.new_run` | Mirrors "3 of 4 chosen per run" |
+| Enemies act left to right in their listed order | `combat._end_turn` | Who hits first when the player dies mid-round |
+| Ruby Raiders' three are a uniform sample of the five | `data/encounters.yaml` | Encounter mix |
+| Constrict from repeated casts adds (3, 6, 9 …) | `combat._end_turn` | The Strangler's damage over a long fight |
+| Tangled lasts its stack count in player turns (1); the datamine text says "2 turns" | `combat._end_turn` | One or two turns of costlier attacks |
+| A summoned enemy first acts the round after it appears | `combat._end_turn` | Whether the Eye adds Dazed on turn 1 |
+| A killed illusion is untargetable until it revives | `state.Enemy.down_since` | Whether killing the Eye every turn stops all Dazed |
+| Twig Slime (M) has no cap on consecutive Chomps | `data/enemies/twig_slime_m.yaml` | One site claims at most 2 in a row |
+| Tracker Raider tracks only once | `data/enemies/tracker_raider.yaml` | Other sources loop back to Track |
+
+## Data provenance
+
+- `data/cards.yaml`, `data/enemies/*.yaml`, `data/encounters.yaml` are the only inputs. Every
+  file names its source and the date it was checked. `tests/test_data.py` fails on a missing
+  source.
+- An enemy pattern is a transition graph on the last move: `start` and each `next[move]` is a
+  move id or `{pick: {move: weight}}`, with optional `no_repeat` (a list, or `true` for all)
+  and `once_per_fight`. A cycle that revisits a move from a different position (Fuzzy Wurm's
+  Goop, Inhale, Goop) uses two move ids with identical stats, as the datamine does.
+- An encounter is a named list of slots: an enemy id, `{enemy, opener}` for a slot-specific
+  first move (Nibbit pair, middle Inklet), `{one_of: [...]}`, or `{sample: [...], k}` (Ruby
+  Raiders). `validate()` rejects any encounter that can expand past `MAX_ENEMIES`.
+- **Game files never enter the repo.** The game is Godot 4 + C# (`sts2.dll`, unobfuscated).
+  To verify a rule: install the game, extract the pack with GDRETools (macOS path
+  `~/Library/Application Support/Steam/steamapps/common/Slay the Spire 2/SlayTheSpire2.app/Contents/Resources/Slay the Spire 2.pck`),
+  decompile `sts2.dll` with ILSpy; card and enemy logic is under `src/Core/Models/`. Keep the
+  output in `decompiled/` (gitignored, with `*.pck` and `*.dll`). What goes into git is the
+  number in YAML with `source: decompiled <ClassName>`.
+
+## Seeds
+
+- Evaluation seeds are **100000–100999** (`evaluate.EVAL_SEED_START`). Training never uses them.
+  Training seeds are below 100000.
+- A seed drives the engine's `numpy.random.default_rng(seed)`. The agent gets its own stream,
+  `default_rng([seed, 1])`, so a random agent's choices do not change the encounters and draws
+  another agent sees on the same seed. Draws still depend on when cards are drawn, so two agents
+  share encounters and enemy HP rolls exactly, and card draws only up to their own choices.
+- Rows from the same seed are paired across agents: report "DQN cleared where greedy died"
+  counts, not just two clear rates.
+
+## Logs
+
+`scripts/run_eval.py --agent X --n 1000 [--log]` writes `runs/X.csv` (one row per run:
+`seed, agent, cleared, final_hp, fights_won, encounter_i, hp_lost_i, turns_i`) and, with `--log`,
+`runs/X.jsonl` with one line per decision:
+
+```json
+{"seed": 100000, "agent": "greedy", "fight": 0, "encounter": "nibbit", "turn": 1,
+ "state": {"player": {...}, "enemies": [{...}], "turn": 1},
+ "legal": ["bash->0", "defend", "defend", "strike->0", "strike->0", "end"],
+ "values": null, "chosen": 1}
+```
+
+`state` is `dataclasses.asdict(CombatState)`. `actions` mirrors `legal` in structured form
+(`{hand_index, target}` or `{end: true}`) so a UI can map a card click to a legal index.
+`values` is the agent's score per legal action when it has one (the DQN's Q-values); the
+board's per-action bars read this field. `incoming` is the damage the player takes this turn
+with zero block. Each run ends with one **terminal record**: `legal: []`, `chosen: null`,
+`done: true`, `won`, and `results` (one entry per finished fight). `evaluate.decision_record`
+is the single builder of this shape; the live server uses it too.
+
+## Board
+
+`scripts/serve_board.py` serves `minispire/board/static/` and a JSON API from stdlib
+`http.server`; no framework, no build step, no dependencies. The page is a pure function of one
+decision record: replay mode walks the records of a seed from `runs/<agent>.jsonl`, play mode
+asks the server for the next record after each action. Both modes draw the same way.
+
+| Route | Returns |
+|---|---|
+| `GET /api/meta` | card and enemy specs for rendering, agent names, fight count |
+| `GET /api/replays` | per log: agent, seeds, and `cleared` / `final_hp` from the matching CSV |
+| `GET /api/replay?agent=&seed=` | that seed's records, terminal record last |
+| `POST /api/live/new {seed, agent}` | `{session, record}`; the record also carries `suggestion` (index of the agent's pick) |
+| `POST /api/live/step {session, action}` | `{record}`; 400 on an illegal index |
+
+Replay logs are indexed by byte offset per seed on first use, so loading a seed reads only
+its lines. Live sessions are in-memory, at most 32. The server binds 127.0.0.1 only and
+renders names from `data/` YAML into HTML without escaping; it is a local single-user tool.
+
+In live play, clicking an enemy selects the target and a card click resolves to the legal action
+on that target. Identical actions (two Strikes on the same enemy) share one row in the list.
+
+## Baseline (1,000 eval seeds, full Overgrowth roster)
+
+| agent | clear rate | final HP (wins) | HP lost f1 / f2 / f3 |
+|---|---|---|---|
+| random | 0.012 | 14.1 | 38.4 / 32.1 / 31.0 |
+| greedy | 0.554 | 34.7 | 8.1 / 8.0 / 58.5 |
+
+Greedy's clear rate by third fight:
+
+| encounter | clear | encounter | clear |
+|---|---|---|---|
+| Overgrowth Crawlers | 0.00 | Fogmog | 0.75 |
+| A Pair of Nibbits | 0.08 | Swarm of Slimes | 0.81 |
+| Ruby Raiders | 0.10 | Shroom and Slime | 0.89 |
+| Strangler and Friend | 0.31 | Inklets | 0.99 |
+| Overgrowth Flora | 0.35 | Mawler | 1.00 |
+| Cubex Construct | 0.57 | Vine Shambler | 1.00 |
+
+The weak pool is not the problem (about 8 HP lost per fight). The losses come from strength
+scaling in multi-enemy fights: greedy spreads its Strikes across enemies and over-blocks while
+Fuzzy Wurm, Nibbits and Brute Raider stack Strength. That is the room a learned agent has.
+
+## Prior work
+
+- [zhiyue/sts2-rl-agent](https://github.com/zhiyue/sts2-rl-agent): Python headless StS2 sim, 5
+  characters, all acts, MaskablePPO, C# Harmony mod with a TCP/JSON bridge to the real game.
+  No license: read as a reference for rule semantics and for the bridge design; do not copy.
+- [Zamiell/slay-the-spire-2-emulator](https://github.com/Zamiell/slay-the-spire-2-emulator):
+  C# NativeAOT core with Gymnasium envs, Act 1 Ironclad, MIT. Regenerates data tables from
+  decompiled source.
+- [ptrlrd/spire-codex](https://github.com/ptrlrd/spire-codex): the datamine the proposal cites.
+- StS1 only: [rusted-spire](https://github.com/lhy-loveworld/rusted-spire),
+  [Armarit78/SlayTheSpire_RL](https://github.com/Armarit78/SlayTheSpire_RL),
+  [rob-pitkin/mini-spire](https://github.com/rob-pitkin/mini-spire) (shares our name, unrelated).
+
+The simulator is not the contribution; the controlled comparison on a fixed seeded run is.
+
+## Not built yet
+
+- `env.py` (observation vector, action mask over `hand_slot × target + end`, reward) and the DQN.
+  Fix the encoding before writing it: hand size varies and there are up to 4 enemy slots, so
+  the network sees 4 fixed enemy slots, masked when empty, and a fixed action space.
+- Elites, bosses, the Underdocks act, Ascension scaling, upgrades, relics beyond Burning Blood,
+  potions, and cards beyond the starter three and the two status cards.

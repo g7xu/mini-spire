@@ -1,0 +1,17 @@
+id: cubex_construct
+name: Cubex Construct
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Cubex_Construct (checked 2026-10-23)
+hp: [65, 65]
+powers: {artifact: 1}
+moves:
+  charge_up:        {name: Charge Up,      type: buff,   strength: 2}
+  repeater_blast:   {name: Repeater Blast, type: attack, damage: 7, strength: 2}
+  repeater_blast_2: {name: Repeater Blast, type: attack, damage: 7, strength: 2}
+  expel_blast:      {name: Expel Blast,    type: attack, damage: 5, hits: 2}
+pattern:
+  start: charge_up
+  next:
+    charge_up: repeater_blast
+    repeater_blast: repeater_blast_2
+    repeater_blast_2: expel_blast
+    expel_blast: repeater_blast

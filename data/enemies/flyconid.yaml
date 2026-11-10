@@ -1,0 +1,16 @@
+id: flyconid
+name: Flyconid
+source: https://slaythespire.wiki.gg/wiki/Slay_the_Spire_2:Flyconid (checked 2026-10-23)
+hp: [47, 49]
+moves:
+  weakening_spores: {name: Weakening Spores, type: debuff, vulnerable: 2}   # applies Vulnerable despite the name
+  frail_spores:     {name: Frail Spores,     type: attack, damage: 8, frail: 2}
+  smash:            {name: Smash,            type: attack, damage: 11}
+pattern:
+  start: {pick: {frail_spores: 2, smash: 1}}
+  # ASSUMPTION: the excluded last move's weight is dropped and the rest renormalised.
+  next:
+    weakening_spores: {pick: {weakening_spores: 3, frail_spores: 2, smash: 1}}
+    frail_spores:     {pick: {weakening_spores: 3, frail_spores: 2, smash: 1}}
+    smash:            {pick: {weakening_spores: 3, frail_spores: 2, smash: 1}}
+  no_repeat: true
