@@ -171,22 +171,40 @@ is the single builder of this shape; the live server uses it too.
 
 ## Board
 
-`scripts/serve_board.py` serves `minispire/board/static/` and a JSON API from stdlib
-`http.server`; no framework, no build step, no dependencies. The page is a pure function of one
-decision record: replay mode walks the records of a seed from `runs/<agent>.jsonl`, play mode
-asks the server for the next record after each action. Both modes draw the same way.
+`minispire/board/server.py` serves `minispire/board/static/` and a JSON API; no framework, no
+build step, no dependencies. One `handle()` routes every request, behind two adapters: stdlib
+`http.server` for local use (`scripts/serve_board.py`, http://127.0.0.1:8765, `--port` to move
+it) and WSGI for Vercel (`api/index.py`, with `vercel.json` bundling `src/` and `data/`).
+
+The server is **stateless and computes everything on request**: there is no cache, no session,
+and it reads no log from `runs/`. Since the engine is deterministic given a seed, a game is fully
+described by its seed, its agent and the legal-action indices taken so far. Every request sends
+those, and the server rebuilds the run from the seed, replays the indices and returns the records
+after the last one (`live_records`). The agent is asked for its pick at every decision on the
+way, replayed or not, so its own random stream matches the original game. A request therefore
+costs a replay of the run so far, which is milliseconds for a run of under 200 decisions.
 
 | Route | Returns |
 |---|---|
-| `GET /api/meta` | card and enemy specs for rendering, agent names, fight count |
-| `GET /api/replays` | per log: agent, seeds, and `cleared` / `final_hp` from the matching CSV |
-| `GET /api/replay?agent=&seed=` | that seed's records, terminal record last |
-| `POST /api/live/new {seed, agent}` | `{session, record}`; the record also carries `suggestion` (index of the agent's pick) |
-| `POST /api/live/step {session, action}` | `{record}`; 400 on an illegal index |
+| `GET /`, `/versus` | the page (`static/index.html`); `/versus` opens its Versus tab |
+| `GET /board` | one board (`static/board.html`), embedded by the page or on its own |
+| `GET /api/meta` | card and enemy specs for rendering, agent names, fight count, whether login is on |
+| `GET /api/replays?agent=&start=&count=` | `seed`, `cleared`, `final_hp` for `count` seeds (at most 100) from `start`, each run played now |
+| `GET /api/replay?agent=&seed=` | that seed's full run as records, played now, terminal record last |
+| `POST /api/live {seed, agent, actions, auto?}` | `{actions, records}`: the records after the last action. Each record carries `suggestion`, the index of the agent's pick. With `auto: "turn"` or `"fight"` the agent keeps playing its own picks to the end of its turn or of the fight, and `actions` comes back extended. 400 on an illegal index |
+| `GET /login`, `POST /api/login`, `GET /api/logout` | the team login (below) |
 
-Replay logs are indexed by byte offset per seed on first use, so loading a seed reads only
-its lines. Live sessions are in-memory, at most 32. The server binds 127.0.0.1 only and
-renders names from `data/` YAML into HTML without escaping; it is a local single-user tool.
+The page is a pure function of one decision record, whether that record came from a replay or
+from live play, so both draw the same way. Watch an agent is live play in which the agent makes
+every move (`auto: "turn"` for a turn, one suggestion for a card); the standalone `/board` replays
+a seed with `/api/replay`. The evaluation seed list asks `/api/replays` for 50 seeds at a time,
+which plays those 50 runs.
+
+`BOARD_PASSWORD` turns on one shared team password, exchanged for a signed cookie
+(`board/auth.py`) so that nothing is kept server-side. Without it the board is open, which is
+meant for local use only. On Vercel (`VERCEL` set) a missing password fails closed: every request
+gets 503. Responses are `no-store` and frameable only by the same origin, since the page frames
+its boards.
 
 The stage is drawn and played the way the game is: a fixed 960 x 640 scene scaled to its
 column, the hand fanned at the bottom, energy and the draw pile bottom-left, discard and End Turn
