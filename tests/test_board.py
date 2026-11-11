@@ -2,12 +2,10 @@ import http.client
 import json
 import re
 import threading
-from urllib.parse import urlencode
 
 import pytest
 
 from minispire.agents import GreedyAgent
-from minispire.board import auth
 from minispire.board.server import Board, make_server
 from minispire.evaluate import play_run
 
@@ -25,13 +23,6 @@ def server(data):
     srv.shutdown()
 
 
-@pytest.fixture(scope="module")
-def locked(data):
-    srv = serve(Board(data=data, password="correct horse"))
-    yield srv
-    srv.shutdown()
-
-
 def request(server, method, path, body=None, headers=None):
     conn = http.client.HTTPConnection(*server.server_address)
     conn.request(method, path, body=body, headers=headers or {})
@@ -41,11 +32,8 @@ def request(server, method, path, body=None, headers=None):
     return res, payload
 
 
-def call(server, method, path, body=None, cookie=None):
-    headers = {"Cookie": cookie} if cookie else {}
-    res, payload = request(
-        server, method, path, json.dumps(body) if body is not None else None, headers
-    )
+def call(server, method, path, body=None):
+    res, payload = request(server, method, path, json.dumps(body) if body is not None else None)
     return res.status, json.loads(payload) if payload else None
 
 
@@ -83,7 +71,7 @@ def test_meta(server):
     assert status == 200
     assert {"strike", "defend", "bash", "slimed", "dazed"} == set(meta["cards"])
     assert len(meta["enemies"]) == 21 and len(meta["encounters"]) == 16
-    assert meta["fights"] == 3 and meta["auth"] is False
+    assert meta["fights"] == 3
     assert "greedy" in meta["agents"]
     assert meta["player"]["relic_heal"] == 6
 
@@ -169,66 +157,13 @@ def test_live_rejects_bad_input(server):
         assert call(server, "POST", "/api/live", body)[0] == 400
 
 
-def test_locked_board_requires_the_password(locked):
-    assert call(locked, "GET", "/api/meta")[0] == 401
-    res, _ = request(locked, "GET", "/")
-    assert res.status == 303 and res.getheader("Location") == "/login"
-    res, body = request(locked, "GET", "/login")
-    assert res.status == 200 and b"Team password" in body
-
-    form = {"Content-Type": "application/x-www-form-urlencoded"}
-    res, _ = request(locked, "POST", "/api/login", urlencode({"password": "wrong"}), form)
-    assert res.status == 303 and res.getheader("Location") == "/login?error=1"
-    assert res.getheader("Set-Cookie") is None
-
-    res, _ = request(locked, "POST", "/api/login", urlencode({"password": "correct horse"}), form)
-    assert res.status == 303 and res.getheader("Location") == "/"
-    cookie = res.getheader("Set-Cookie").split(";")[0]
-    assert "HttpOnly" in res.getheader("Set-Cookie")
-    status, meta = call(locked, "GET", "/api/meta", cookie=cookie)
-    assert status == 200 and meta["auth"] is True
-
-    forged = f"{auth.COOKIE}=9999999999.{'0' * 64}"
-    assert call(locked, "GET", "/api/meta", cookie=forged)[0] == 401
-
-
-def test_tokens_expire_and_bind_to_the_password():
-    token = auth.make_token("pw", now=1000)
-    assert auth.token_valid("pw", token, now=1001)
-    assert not auth.token_valid("pw", token, now=1000 + auth.LIFETIME + 1)
-    assert not auth.token_valid("other", token, now=1001)
-    assert not auth.token_valid("pw", "garbage", now=1001)
-
-
-def test_hosted_without_a_password_fails_closed(data, monkeypatch):
-    monkeypatch.setenv("VERCEL", "1")
-    monkeypatch.delenv("BOARD_PASSWORD", raising=False)
-    srv = serve(Board.from_env(data))
-    try:
-        assert request(srv, "GET", "/")[0].status == 503
-        assert request(srv, "GET", "/api/meta")[0].status == 503
-    finally:
-        srv.shutdown()
-
-
-def test_hosted_is_open_only_when_declared_public(data, monkeypatch):
-    monkeypatch.setenv("VERCEL", "1")
-    monkeypatch.delenv("BOARD_PASSWORD", raising=False)
-    monkeypatch.setenv("BOARD_PUBLIC", "1")
-    srv = serve(Board.from_env(data))
-    try:
-        assert request(srv, "GET", "/")[0].status == 200
-        status, meta = call(srv, "GET", "/api/meta")
-        assert status == 200 and meta["auth"] is False
-    finally:
-        srv.shutdown()
-    # Any other value is not a declaration, and a password still turns the login on.
-    monkeypatch.setenv("BOARD_PUBLIC", "true")
-    assert Board.from_env(data).misconfigured
-    monkeypatch.setenv("BOARD_PUBLIC", "1")
-    monkeypatch.setenv("BOARD_PASSWORD", "pw")
-    locked = Board.from_env(data)
-    assert locked.password == "pw" and not locked.misconfigured
+def test_no_route_asks_for_a_password(server):
+    """Nothing gates the site: the paths a login would use are not routes."""
+    for path in ("/login", "/api/logout", "/static/login.html"):
+        assert request(server, "GET", path)[0].status == 404
+    res, _ = request(server, "POST", "/api/login", "password=x")
+    assert res.status == 404
+    assert "auth" not in call(server, "GET", "/api/meta")[1]
 
 
 def test_bad_content_length_is_rejected_before_reading(server):
@@ -242,7 +177,7 @@ def test_wsgi_app_routes_like_the_server(data):
 
     from minispire.board.server import make_wsgi_app
 
-    app = make_wsgi_app(Board(data=data, password="pw"))
+    app = make_wsgi_app(Board(data=data))
     seen = {}
 
     def start_response(status, headers):
@@ -250,23 +185,13 @@ def test_wsgi_app_routes_like_the_server(data):
 
     env = {"REQUEST_METHOD": "GET", "PATH_INFO": "/static/app.js", "wsgi.input": io.BytesIO()}
     app(env, start_response)
-    assert seen["status"].startswith("303") and seen["headers"]["Location"] == "/login"
-
-    form = b"password=pw"
-    env = {
-        "REQUEST_METHOD": "POST",
-        "PATH_INFO": "/api/login",
-        "CONTENT_LENGTH": str(len(form)),
-        "wsgi.input": io.BytesIO(form),
-    }
-    app(env, start_response)
-    cookie = seen["headers"]["Set-Cookie"].split(";")[0]
+    assert seen["status"].startswith("200")
+    assert seen["headers"]["Content-Type"].startswith("text/javascript")
 
     env = {
         "REQUEST_METHOD": "GET",
         "PATH_INFO": "/api/replays",
         "QUERY_STRING": "agent=greedy&count=2",
-        "HTTP_COOKIE": cookie,
         "wsgi.input": io.BytesIO(),
     }
     body = b"".join(app(env, start_response))

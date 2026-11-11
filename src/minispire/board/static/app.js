@@ -5,11 +5,6 @@
 const $ = (id) => document.getElementById(id);
 const api = async (path, body) => {
   const res = await fetch(path, body ? { method: "POST", body: JSON.stringify(body) } : undefined);
-  if (res.status === 401) {
-    // A framed board sends the whole page to the login, not just its own frame.
-    (EMBED ? window.top : window).location.href = "/login";
-    throw new Error("signed out");
-  }
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || res.statusText);
   return json;
@@ -1698,7 +1693,6 @@ async function main() {
     const row = e.target.closest("[data-seed]");
     if (row) loadReplay(parseInt(row.dataset.seed, 10));
   });
-  $("sign-out").hidden = !S.meta.auth;
   $("first").addEventListener("click", () => (stop(), seek(0)));
   $("prev").addEventListener("click", () => (stop(), seek(S.pos - 1)));
   $("next").addEventListener("click", () => (stop(), seek(S.pos + 1)));

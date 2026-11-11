@@ -1,4 +1,4 @@
-"""Serve the board at http://127.0.0.1:8765. Set BOARD_PASSWORD to require the team login."""
+"""Serve the site at http://127.0.0.1:8765."""
 
 from __future__ import annotations
 
@@ -13,10 +13,8 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
 
-    board = Board.from_env(load_data())
-    server = make_server(board, port=args.port)
-    login = "login on" if board.password else "no login"
-    print(f"board: http://127.0.0.1:{args.port}  ({login})", flush=True)
+    server = make_server(Board(load_data()), port=args.port)
+    print(f"board: http://127.0.0.1:{args.port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
