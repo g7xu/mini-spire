@@ -60,6 +60,15 @@ class Enemy(Creature):
 
 
 @dataclass(frozen=True)
+class SlotRoll:
+    """One enemy of a fight as rolled at run start: who it is, its HP, its slot opener."""
+
+    kind: str
+    hp: int
+    opener: str | None = None
+
+
+@dataclass(frozen=True)
 class CombatState:
     player: Player
     enemies: tuple[Enemy, ...]
@@ -103,6 +112,8 @@ class FightResult:
 class RunState:
     encounters: tuple[str, ...]
     combat: CombatState
+    # Every fight's enemies, rolled up front in `new_run` so play never changes them.
+    lineups: tuple[tuple[SlotRoll, ...], ...] = ()
     fight_index: int = 0
     hp_at_fight_start: int = 0
     results: tuple[FightResult, ...] = ()

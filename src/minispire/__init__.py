@@ -2,6 +2,7 @@
 
 from minispire.data import GameData, load_data
 from minispire.engine.combat import legal_actions, new_combat, step
+from minispire.engine.rng import Rngs
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import (
     Action,
@@ -11,6 +12,7 @@ from minispire.engine.state import (
     PlayCard,
     Player,
     RunState,
+    SlotRoll,
 )
 
 __all__ = [
@@ -21,7 +23,9 @@ __all__ = [
     "GameData",
     "PlayCard",
     "Player",
+    "Rngs",
     "RunState",
+    "SlotRoll",
     "legal_actions",
     "load_data",
     "new_combat",

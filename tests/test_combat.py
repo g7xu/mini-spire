@@ -1,15 +1,14 @@
 from collections import Counter
 from dataclasses import replace
 
-import numpy as np
-
-from minispire.engine.combat import incoming_damage, new_combat, step
+from minispire.engine.combat import incoming_damage, step
+from minispire.engine.rng import Rngs
 from minispire.engine.state import EndTurn, PlayCard
-from tests.conftest import idx
+from tests.conftest import fight, idx
 
 
 def test_new_combat_draws_five_from_ten(data, rng):
-    s = new_combat(data, "lone_nibbit", hp=80, max_hp=80, rng=rng)
+    s = fight(data, "lone_nibbit", rng)
     assert len(s.player.hand) == 5
     assert len(s.player.draw) == 5
     assert s.player.energy == 3
@@ -17,7 +16,7 @@ def test_new_combat_draws_five_from_ten(data, rng):
 
 
 def test_discard_reshuffles_into_draw(data, rng):
-    s = new_combat(data, "fuzzy_wurm_crawler", hp=80, max_hp=80, rng=rng)
+    s = fight(data, "fuzzy_wurm_crawler", rng)
     s = step(data, s, EndTurn(), rng)  # turn 2: draw pile now empty
     assert len(s.player.draw) == 0 and len(s.player.discard) == 5
     s = step(data, s, EndTurn(), rng)  # turn 3: reshuffle
@@ -93,6 +92,6 @@ def test_shrink_is_removed_when_beetle_dies(data, make_state, rng):
 
 
 def test_same_seed_same_fight(data):
-    a = new_combat(data, "mawler", 80, 80, np.random.default_rng(7))
-    b = new_combat(data, "mawler", 80, 80, np.random.default_rng(7))
+    a = fight(data, "mawler", Rngs.from_seed(7))
+    b = fight(data, "mawler", Rngs.from_seed(7))
     assert a == b

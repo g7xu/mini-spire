@@ -19,12 +19,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import numpy as np
-
 from minispire.agents import AGENTS
 from minispire.board import auth
 from minispire.data import GameData
 from minispire.engine.combat import legal_actions
+from minispire.engine.rng import Rngs, agent_rng
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import EndTurn
 from minispire.evaluate import decision_record, play_run
@@ -133,16 +132,18 @@ def live_records(
     suggestion at every decision, replayed or not, so its rng stream matches the original game.
     """
     agent = AGENTS[agent_name]()
-    rng = np.random.default_rng(seed)
-    agent_rng = np.random.default_rng([seed, 1])
-    run = new_run(data, rng)
+    rngs = Rngs.from_seed(seed)
+    agent_stream = agent_rng(seed)
+    run = new_run(data, rngs)
     taken = list(actions)
     out: list[dict] = []
 
     def snapshot() -> tuple[dict, int | None]:
         legal = legal_actions(data, run.combat)
         values = agent.action_values(data, run.combat, legal) if legal else None
-        suggestion = legal.index(agent.act(data, run.combat, legal, agent_rng)) if legal else None
+        suggestion = (
+            legal.index(agent.act(data, run.combat, legal, agent_stream)) if legal else None
+        )
         rec = decision_record(data, run, agent.name, seed, legal, values, None)
         rec["suggestion"] = suggestion
         return rec, suggestion
@@ -154,7 +155,7 @@ def live_records(
         legal = legal_actions(data, run.combat)
         if not isinstance(i, int) or not 0 <= i < len(legal):
             raise BadRequest(f"action {n} ({i!r}) is not one of {len(legal)} legal actions")
-        run = run_step(data, run, legal[i], rng)
+        run = run_step(data, run, legal[i], rngs)
         rec, suggestion = snapshot()
         if n == len(taken) - 1:
             out.append(rec)
@@ -165,7 +166,7 @@ def live_records(
             legal = legal_actions(data, run.combat)
             action = legal[suggestion]
             taken.append(suggestion)
-            run = run_step(data, run, action, rng)
+            run = run_step(data, run, action, rngs)
             rec, suggestion = snapshot()
             out.append(rec)
             if auto == "turn" and isinstance(action, EndTurn):
