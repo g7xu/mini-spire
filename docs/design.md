@@ -204,7 +204,9 @@ which plays those 50 runs.
 `BOARD_PASSWORD` turns on one shared team password, exchanged for a signed cookie
 (`board/auth.py`) so that nothing is kept server-side. Without it the board is open, which is
 meant for local use only. On Vercel (`VERCEL` set) a missing password fails closed: every request
-gets 503. Responses are `no-store` and frameable only by the same origin, since the page frames
+gets 503, unless `BOARD_PUBLIC=1` declares the site open to anyone. That is how the public site
+runs: `BOARD_PUBLIC=1` and no `BOARD_PASSWORD`. If both are set, the password wins and the login
+stays on. Responses are `no-store` and frameable only by the same origin, since the page frames
 its boards.
 
 The stage is drawn and played the way the game is: a fixed 960 x 640 scene scaled to its

@@ -186,14 +186,16 @@ class Board:
     @classmethod
     def from_env(cls, data: GameData) -> Board:
         """`BOARD_PASSWORD` turns the login on. On Vercel (`VERCEL` is set) a missing password
-        fails closed: every request gets 503 instead of an open site."""
+        fails closed: every request gets 503 instead of an open site, unless `BOARD_PUBLIC=1`
+        says the site is meant to be open. A password, when set, wins over `BOARD_PUBLIC`."""
         password = os.environ.get("BOARD_PASSWORD") or None
         hosted = bool(os.environ.get("VERCEL"))
+        public = os.environ.get("BOARD_PUBLIC") == "1"
         return cls(
             data=data,
             password=password,
             secure_cookies=hosted,
-            misconfigured=hosted and password is None,
+            misconfigured=hosted and password is None and not public,
         )
 
     def meta(self) -> dict:

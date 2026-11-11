@@ -211,6 +211,26 @@ def test_hosted_without_a_password_fails_closed(data, monkeypatch):
         srv.shutdown()
 
 
+def test_hosted_is_open_only_when_declared_public(data, monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("BOARD_PASSWORD", raising=False)
+    monkeypatch.setenv("BOARD_PUBLIC", "1")
+    srv = serve(Board.from_env(data))
+    try:
+        assert request(srv, "GET", "/")[0].status == 200
+        status, meta = call(srv, "GET", "/api/meta")
+        assert status == 200 and meta["auth"] is False
+    finally:
+        srv.shutdown()
+    # Any other value is not a declaration, and a password still turns the login on.
+    monkeypatch.setenv("BOARD_PUBLIC", "true")
+    assert Board.from_env(data).misconfigured
+    monkeypatch.setenv("BOARD_PUBLIC", "1")
+    monkeypatch.setenv("BOARD_PASSWORD", "pw")
+    locked = Board.from_env(data)
+    assert locked.password == "pw" and not locked.misconfigured
+
+
 def test_bad_content_length_is_rejected_before_reading(server):
     for value in ("-1", "abc", str(10**6)):
         res, _ = request(server, "POST", "/api/live", headers={"Content-Length": value})
