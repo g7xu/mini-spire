@@ -10,29 +10,29 @@
 <main class="app">
   <div class="stage-wrap" id="stage-wrap">
   <section class="stage" id="stage" aria-label="Battle">
+    <div class="scene" id="scene"></div>
+    <div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="topbar">
-      <span id="top-left">Ironclad</span>
-      <span id="top-mid"></span>
-      <span id="top-right"></span>
+      <span class="tb-left" id="top-left"></span>
+      <span class="tb-mid" id="top-mid"></span>
+      <span class="tb-right" id="top-right"></span>
     </div>
+    <div class="relics" id="relics"></div>
     <div class="field">
       <div class="side player-side" id="player-side"></div>
       <div class="side enemy-side" id="enemy-side"></div>
     </div>
-    <div class="bottom">
-      <div class="corner left">
-        <div class="energy-orb" id="energy"><b>3</b><small>/3</small></div>
-        <div class="pile" id="draw"><b>0</b><span>Draw</span></div>
-      </div>
-      <div class="hand" id="hand"></div>
-      <div class="corner right">
-        <button class="end-turn" id="end-turn" disabled>End turn</button>
-        <div class="piles-right">
-          <div class="pile exhaust" id="exhaust" hidden><b>0</b><span>Exhaust</span></div>
-          <div class="pile" id="discard"><b>0</b><span>Discard</span></div>
-        </div>
-      </div>
-    </div>
+    <div class="energy-orb" id="energy"></div>
+    <button class="pile draw" id="draw" title="Draw pile"></button>
+    <button class="pile discard" id="discard" title="Discard pile"></button>
+    <button class="pile exhaust" id="exhaust" title="Exhausted" hidden></button>
+    <button class="end-turn" id="end-turn" disabled>End Turn</button>
+    <div class="hand" id="hand"></div>
+    <svg class="aim" id="aim" viewBox="0 0 960 640" aria-hidden="true"></svg>
+    <div class="fx" id="fx" aria-hidden="true"></div>
+    <div class="turn-banner" id="turn-banner" hidden></div>
+    <div class="pile-view" id="pile-view" hidden></div>
+    <div class="tip" id="tip" hidden></div>
     <div class="banner" id="banner" hidden></div>
   </section>
   </div>
@@ -83,6 +83,8 @@
     </section>
   </aside>
 </main>
+<script src="/static/art.js"></script>
+<script src="/static/fx.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

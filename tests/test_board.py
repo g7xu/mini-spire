@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import threading
 from urllib.parse import urlencode
 
@@ -54,6 +55,25 @@ def test_index_page_and_static(server):
     assert request(server, "GET", "/static/../server.py")[0].status == 404
 
 
+def test_static_art_covers_the_roster(server, data):
+    """Every enemy has a sprite and a size and every card has art, so a new YAML entry
+    cannot reach the board as a blank figure."""
+    res, body = request(server, "GET", "/static/art.js")
+    assert res.status == 200 and res.getheader("Content-Type").startswith("text/javascript")
+    src = body.decode()
+
+    def block(name):
+        start = src.index(f"const {name} = {{")
+        return src[start : src.index("};", start)]
+
+    for kind in data.enemies:
+        assert re.search(rf"\b{kind}\b", block("SPRITES")), kind
+        assert re.search(rf"\b{kind}:", block("HEIGHT")), kind
+    for cid in data.cards:
+        assert re.search(rf"\b{cid}:", block("CARD_ART")), cid
+    assert request(server, "GET", "/static/fx.js")[0].status == 200
+
+
 def test_meta(server):
     status, meta = call(server, "GET", "/api/meta")
     assert status == 200
@@ -61,6 +81,7 @@ def test_meta(server):
     assert len(meta["enemies"]) == 21 and len(meta["encounters"]) == 16
     assert meta["fights"] == 3 and meta["auth"] is False
     assert "greedy" in meta["agents"]
+    assert meta["player"]["relic_heal"] == 6
 
 
 def test_replay_summaries_match_the_engine(server, data):

@@ -206,7 +206,11 @@ class Board:
             "encounters": {
                 enc.id: {"name": enc.name, "pool": enc.pool} for enc in d.encounters.values()
             },
-            "player": {"max_hp": d.player.max_hp, "energy": d.player.energy},
+            "player": {
+                "max_hp": d.player.max_hp,
+                "energy": d.player.energy,
+                "relic_heal": d.player.relic_heal,
+            },
             "agents": sorted(AGENTS),
             "fights": len(d.fights),
             "auth": self.password is not None,

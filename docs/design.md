@@ -176,8 +176,30 @@ Replay logs are indexed by byte offset per seed on first use, so loading a seed 
 its lines. Live sessions are in-memory, at most 32. The server binds 127.0.0.1 only and
 renders names from `data/` YAML into HTML without escaping; it is a local single-user tool.
 
-In live play, clicking an enemy selects the target and a card click resolves to the legal action
-on that target. Identical actions (two Strikes on the same enemy) share one row in the list.
+The stage is drawn and played the way the game is: a fixed 960 x 640 scene scaled to its
+column, the hand fanned at the bottom, energy and the draw pile bottom-left, discard and End Turn
+bottom-right, intents above enemies, block and statuses under the HP bars. All art is original
+inline SVG in `static/art.js` (scene, Ironclad, one sprite per enemy kind, card art, intent and
+status icons); no image files and nothing taken from the game. `tests/test_board.py` fails if an
+enemy or card in `data/` has no art.
+
+Live play: drag a card (or click it, then click) onto an enemy to play an attack, with an arrow
+from the card to the pointer; drag a skill above the hand to play it. Keys: 1-9/0 pick up a card,
+Enter plays it on the selected enemy, E ends the turn, Esc or right-click puts it back. Clicking
+the draw, discard or exhaust pile lists its cards (the draw pile sorted, since its order is
+hidden). Hovering an intent, status, relic or keyword shows a tooltip. Identical actions (two
+Strikes on the same enemy) share one row in the list beside the stage.
+
+Animations live in `static/fx.js` and only ever move clones in an overlay, so the stage is still a
+function of one record: stepping forward one record (replay ▶|, autoplay, or a live move) plays
+the transition between the two records (card flies to the middle, hit and damage numbers, card
+to the discard pile; end of turn: hand discarded, "Enemy Turn", each enemy acts in slot order,
+"Player Turn", new hand dealt from the draw pile; the last kill of a fight: death, "Victory",
+Burning Blood heal, next encounter walks in). Any other jump redraws at once. The record after a
+fight's last kill already belongs to the next fight, so that hit's numbers are worked out in the
+page from the card and the enemy's block. A newer step cancels a running transition, every
+animation has a timer fallback so a page that is not painting cannot stall the game, and
+`prefers-reduced-motion` turns them off.
 
 ## Baseline (1,000 eval seeds, full Overgrowth roster)
 
