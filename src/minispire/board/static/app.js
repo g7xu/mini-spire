@@ -1430,6 +1430,7 @@ async function live(actions, auto, rate = 1) {
   S.busy = true;
   const run = S.live;
   try {
+  let failed = null;
     const before = current();
     const res = await api("/api/live", { seed: run.seed, agent: run.agent, actions, auto });
     if (run !== S.live) return; // a new run started while this one was asked for
@@ -1456,15 +1457,20 @@ async function live(actions, auto, rate = 1) {
       prev = r;
     }
   } finally {
+  } catch (err) {
+    failed = err.message || String(err);
+    throw err;
     S.busy = false;
-    if (EMBED) report();
+    if (EMBED) report(failed);
   }
 }
 
 // ---------- embedded in the versus page ----------
 
-function report() {
-  parent.postMessage({ evt: "records", side: EMBED.side, records: S.history, busy: S.busy }, location.origin);
+// `error` is the message of the request that just failed, if one did. The page stops driving
+// this board until the user retries, so a failing server is not asked again in a loop.
+function report(error = null) {
+  parent.postMessage({ evt: "records", side: EMBED.side, records: S.history, busy: S.busy, error }, location.origin);
 }
 
 async function onCommand(m) {
@@ -1720,7 +1726,8 @@ async function main() {
     document.body.classList.add("embed", `control-${EMBED.control}`);
     S.mode = "play";
     window.addEventListener("message", (e) => {
-      if (e.origin === location.origin && e.source === parent && e.data && e.data.cmd) onCommand(e.data);
+      // A failed request has already reached the page through report().
+      if (e.origin === location.origin && e.source === parent && e.data && e.data.cmd) onCommand(e.data).catch(console.warn);
     });
     parent.postMessage({ evt: "ready", side: EMBED.side }, location.origin);
     return;
