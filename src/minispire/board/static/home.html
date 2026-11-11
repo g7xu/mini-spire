@@ -9,6 +9,7 @@
 <body>
 <header class="hero">
   <div class="scene" id="scene"></div>
+  <div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="cast" id="cast"></div>
   <nav class="site">
     <a href="#project">The project</a>
@@ -58,11 +59,11 @@
     </div>
     <ol class="agents">
       <li>
-        <b class="rate">2</b>
+        <b class="rate" data-to="2">2</b>
         <div><h3>Random</h3><p>Picks any legal action. It sets the floor: what you get with no judgment at all.</p></div>
       </li>
       <li>
-        <b class="rate">57</b>
+        <b class="rate" data-to="57">57</b>
         <div><h3>Greedy</h3><p>One fixed rule: block the incoming attack, then Bash, then Strike the weakest enemy. It never looks past the current turn.</p></div>
       </li>
       <li class="ours">

@@ -3,14 +3,15 @@
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const sprite = (kind, extra = "") =>
-  `<figure class="${ART.FLOATS.has(kind) ? "floats" : ""} ${extra}" style="--h:${ART.HEIGHT[kind]}">${ART.SPRITES[kind]}</figure>`;
+// `i` staggers the figure's entrance and puts its idle motion out of step with its neighbours'.
+const sprite = (kind, i = 0) =>
+  `<figure class="${ART.FLOATS.has(kind) ? "floats" : ""}" style="--h:${ART.HEIGHT[kind]};--i:${i}">${ART.SPRITES[kind]}</figure>`;
 
 $("scene").innerHTML = ART.SCENE;
 $("scene").querySelector("svg").setAttribute("preserveAspectRatio", "xMidYMid slice");
 $("cast").innerHTML =
   `<div class="hero-side">${sprite("ironclad")}</div>` +
-  `<div class="foe-side">${["nibbit", "shrinker_beetle", "flyconid", "mawler"].map((k) => sprite(k)).join("")}</div>`;
+  `<div class="foe-side">${["nibbit", "shrinker_beetle", "flyconid", "mawler"].map((k, i) => sprite(k, i + 1)).join("")}</div>`;
 
 // ---------- the live board ----------
 
@@ -65,4 +66,32 @@ const PEOPLE = [
   { name: "Guoxuan (Jason) Xu", kind: "flyconid" },
   { name: "Yueer Zhou", kind: "leaf_slime_m" },
 ];
-$("people").innerHTML = PEOPLE.map((p) => `<div class="person">${sprite(p.kind)}<span>${esc(p.name)}</span></div>`).join("");
+$("people").innerHTML = PEOPLE.map((p, i) => `<div class="person">${sprite(p.kind, i)}<span>${esc(p.name)}</span></div>`).join("");
+
+// ---------- the clear rates count up, once, when they scroll into view ----------
+
+const COUNT_MS = 900;
+const rates = [...document.querySelectorAll(".rate[data-to]")];
+if (rates.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const count = (el) => {
+    const to = Number(el.dataset.to);
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / COUNT_MS);
+      el.textContent = Math.round(to * (1 - (1 - t) ** 3));
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  const seen = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        seen.unobserve(e.target);
+        count(e.target);
+      }
+    },
+    { threshold: 0.6 }
+  );
+  rates.forEach((el) => seen.observe(el));
+}

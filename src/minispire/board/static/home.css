@@ -36,8 +36,37 @@ a:hover { color: var(--pick); }
 .hero-side, .foe-side { display: flex; align-items: flex-end; gap: calc(26 * var(--px)); }
 figure { margin: 0; height: calc(var(--h) * var(--px)); filter: drop-shadow(0 4px 3px rgba(0, 0, 0, .4)); }
 figure svg { height: 100%; width: auto; display: block; }
-figure.floats { margin-bottom: calc(36 * var(--px)); animation: hover 3.2s ease-in-out infinite alternate; }
+figure.floats { margin-bottom: calc(36 * var(--px)); }
+
+/* Motion. Each figure enters once (on the figure) and then idles (on its svg), so the two never
+   fight over one transform: grounded creatures breathe, floating ones hover. The words in the sky
+   arrive first, then the knight, then the enemies one by one. */
+figure svg { transform-origin: 50% 100%; animation: breathe 2.8s ease-in-out calc(var(--i, 0) * -.9s) infinite alternate; }
+figure.floats svg { animation: hover 3.2s ease-in-out calc(var(--i, 0) * -.7s) infinite alternate; }
+@keyframes breathe { to { transform: scale(.985, 1.03); } }
 @keyframes hover { to { transform: translateY(-10px); } }
+.hero-side figure { animation: from-left .8s cubic-bezier(.2, .8, .2, 1) .35s both; }
+.foe-side figure { animation: from-right .8s cubic-bezier(.2, .8, .2, 1) calc(.55s + var(--i) * .13s) both; }
+@keyframes from-left { from { opacity: 0; transform: translateX(-70px); } }
+@keyframes from-right { from { opacity: 0; transform: translateX(90px); } }
+.pitch > *, .site { animation: arrive .7s ease-out both; }
+.pitch p { animation-delay: .12s; }
+.pitch .calls { animation-delay: .24s; }
+.site { animation-delay: .5s; }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+.person:hover figure { animation: hop .5s ease-out; }
+@keyframes hop { 40% { transform: translateY(-14px); } 70% { transform: translateY(0); } 85% { transform: translateY(-4px); } }
+
+/* Fireflies, as on the stage. */
+.motes i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #d8f0a0; box-shadow: 0 0 8px 2px rgba(200, 240, 140, .5); opacity: 0; animation: drift 9s ease-in-out infinite; }
+.motes i:nth-child(1) { left: 12%; top: 58%; animation-delay: -1s; }
+.motes i:nth-child(2) { left: 27%; top: 40%; animation-delay: -4s; animation-duration: 11s; }
+.motes i:nth-child(3) { left: 44%; top: 62%; animation-delay: -6s; }
+.motes i:nth-child(4) { left: 58%; top: 34%; animation-delay: -2.5s; animation-duration: 12s; }
+.motes i:nth-child(5) { left: 71%; top: 55%; animation-delay: -7.5s; }
+.motes i:nth-child(6) { left: 86%; top: 42%; animation-delay: -3.5s; animation-duration: 10s; }
+.motes i:nth-child(7) { left: 93%; top: 64%; animation-delay: -5s; }
+@keyframes drift { 0%, 100% { opacity: 0; transform: translate(0, 0); } 30% { opacity: .9; } 60% { opacity: .5; transform: translate(18px, -34px); } 80% { opacity: .8; } }
 
 .site { position: absolute; inset: 0 0 auto 0; z-index: 1; display: flex; justify-content: flex-end; gap: clamp(16px, 2.6vw, 36px); padding: 22px var(--gutter) 0; font-size: 14px; letter-spacing: .02em; }
 .site a { color: var(--bone); text-decoration: none; opacity: .82; }
@@ -111,5 +140,6 @@ footer p { max-width: 78ch; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  figure.floats { animation: none; }
+  figure, figure svg, .pitch > *, .site, .motes i { animation: none !important; }
+  .motes { display: none; }
 }
