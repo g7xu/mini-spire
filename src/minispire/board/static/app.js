@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id);
 const api = async (path, body) => {
   const res = await fetch(path, body ? { method: "POST", body: JSON.stringify(body) } : undefined);
   if (res.status === 401) {
-    location.href = "/login";
+    // A framed board sends the whole page to the login, not just its own frame.
+    (EMBED ? window.top : window).location.href = "/login";
     throw new Error("signed out");
   }
   const json = await res.json();
