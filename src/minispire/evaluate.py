@@ -14,6 +14,7 @@ import numpy as np
 from minispire.agents.base import Agent
 from minispire.data import GameData
 from minispire.engine.combat import incoming_damage, legal_actions
+from minispire.engine.rng import Rngs, agent_rng
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import Action, EndTurn, RunState
 
@@ -69,19 +70,19 @@ def decision_record(
 
 
 def play_run(data: GameData, agent: Agent, seed: int, log: IO[str] | None = None) -> RunState:
-    # The engine and the agent draw from separate streams so that a random agent's
-    # choices never perturb the encounters and draws another agent sees for this seed.
-    rng = np.random.default_rng(seed)
-    agent_rng = np.random.default_rng([seed, 1])
-    run = new_run(data, rng)
+    # The engine's streams (setup, draw, ai) and the agent's are separate, so an agent's own
+    # randomness never moves the engine's, and no choice changes the run's setup.
+    rngs = Rngs.from_seed(seed)
+    agent_stream = agent_rng(seed)
+    run = new_run(data, rngs)
     while not run.done:
         legal = legal_actions(data, run.combat)
         values = agent.action_values(data, run.combat, legal)
-        action = agent.act(data, run.combat, legal, agent_rng)
+        action = agent.act(data, run.combat, legal, agent_stream)
         if log is not None:
             rec = decision_record(data, run, agent.name, seed, legal, values, legal.index(action))
             log.write(json.dumps(rec) + "\n")
-        run = run_step(data, run, action, rng)
+        run = run_step(data, run, action, rngs)
     if log is not None:
         log.write(json.dumps(decision_record(data, run, agent.name, seed, [], None, None)) + "\n")
     return run

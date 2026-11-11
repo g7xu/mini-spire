@@ -1,4 +1,4 @@
-"""One fight. `step` is pure; all randomness comes through the `rng` argument."""
+"""One fight. `step` is pure; all randomness comes through the `rngs` argument."""
 
 from __future__ import annotations
 
@@ -9,7 +9,16 @@ import numpy as np
 from minispire.data import GameData
 from minispire.engine.cards import apply_card, apply_debuff, card_cost, deal_damage
 from minispire.engine.enemies import initial_intent, move_damage, move_damage_per_hit, next_intent
-from minispire.engine.state import Action, CombatState, EndTurn, Enemy, PlayCard, Player
+from minispire.engine.rng import Rngs
+from minispire.engine.state import (
+    Action,
+    CombatState,
+    EndTurn,
+    Enemy,
+    PlayCard,
+    Player,
+    SlotRoll,
+)
 
 
 def expand_encounter(
@@ -33,15 +42,28 @@ def expand_encounter(
     return out
 
 
-def spawn(data: GameData, kind: str, rng: np.random.Generator, opener: str | None = None) -> Enemy:
-    spec = data.enemies[kind]
-    lo, hi = spec.hp
-    hp = int(rng.integers(lo, hi + 1))
+def roll_hp(data: GameData, kind: str, rng: np.random.Generator) -> int:
+    lo, hi = data.enemies[kind].hp
+    return int(rng.integers(lo, hi + 1))
+
+
+def roll_lineup(data: GameData, encounter: str, rng: np.random.Generator) -> tuple[SlotRoll, ...]:
+    """Resolve the encounter's members, then roll each one's HP, all from `rng` (the setup
+    stream in a run)."""
+    return tuple(
+        SlotRoll(kind, roll_hp(data, kind, rng), opener)
+        for kind, opener in expand_encounter(data, encounter, rng)
+    )
+
+
+def spawn(data: GameData, roll: SlotRoll, ai: np.random.Generator) -> Enemy:
+    """A rolled enemy entering the fight; its first intent comes from the `ai` stream."""
+    spec = data.enemies[roll.kind]
     return Enemy(
-        hp=hp,
-        max_hp=hp,
-        kind=kind,
-        intent=initial_intent(spec, rng, opener),
+        hp=roll.hp,
+        max_hp=roll.hp,
+        kind=roll.kind,
+        intent=initial_intent(spec, ai, roll.opener),
         artifact=spec.artifact,
         slippery=spec.slippery,
         minion=spec.minion,
@@ -50,15 +72,13 @@ def spawn(data: GameData, kind: str, rng: np.random.Generator, opener: str | Non
 
 
 def new_combat(
-    data: GameData, encounter: str, hp: int, max_hp: int, rng: np.random.Generator
+    data: GameData, lineup: tuple[SlotRoll, ...], hp: int, max_hp: int, rngs: Rngs
 ) -> CombatState:
-    enemies = tuple(
-        spawn(data, kind, rng, opener) for kind, opener in expand_encounter(data, encounter, rng)
-    )
+    enemies = tuple(spawn(data, roll, rngs.ai) for roll in lineup)
     deck = [cid for cid, n in data.player.deck.items() for _ in range(n)]
     player = Player(hp=hp, max_hp=max_hp, draw=tuple(sorted(deck)))
     state = CombatState(player=player, enemies=enemies)
-    return _start_player_turn(data, state, rng)
+    return _start_player_turn(data, state, rngs)
 
 
 def legal_actions(data: GameData, s: CombatState) -> list[Action]:
@@ -77,12 +97,12 @@ def legal_actions(data: GameData, s: CombatState) -> list[Action]:
     return actions
 
 
-def step(data: GameData, s: CombatState, action: Action, rng: np.random.Generator) -> CombatState:
+def step(data: GameData, s: CombatState, action: Action, rngs: Rngs) -> CombatState:
     if s.done:
         raise ValueError("combat is over")
     if isinstance(action, EndTurn):
-        return _end_turn(data, s, rng)
-    return _play_card(data, s, action, rng)
+        return _end_turn(data, s, rngs)
+    return _play_card(data, s, action, rngs)
 
 
 def incoming_damage(data: GameData, s: CombatState) -> int:
@@ -95,9 +115,7 @@ def incoming_damage(data: GameData, s: CombatState) -> int:
     return total
 
 
-def _play_card(
-    data: GameData, s: CombatState, a: PlayCard, rng: np.random.Generator
-) -> CombatState:
+def _play_card(data: GameData, s: CombatState, a: PlayCard, rngs: Rngs) -> CombatState:
     p = s.player
     if not 0 <= a.hand_index < len(p.hand):
         raise ValueError(f"no card at hand index {a.hand_index}")
@@ -123,7 +141,7 @@ def _play_card(
     p = replace(p, **{pile: tuple(sorted(getattr(p, pile) + (card.id,)))})
     p, target = apply_card(card, p, target)
     if card.draw:
-        p = _draw(p, card.draw, rng)
+        p = _draw(p, card.draw, rngs.draw)
     if target is not None:
         enemies[a.target] = target
         if not target.alive:
@@ -141,7 +159,7 @@ def _on_enemy_death(p: Player, e: Enemy, slot: int, turn: int) -> tuple[Player, 
     return p, e
 
 
-def _end_turn(data: GameData, s: CombatState, rng: np.random.Generator) -> CombatState:
+def _end_turn(data: GameData, s: CombatState, rngs: Rngs) -> CombatState:
     p = s.player
     ethereal = tuple(c for c in p.hand if data.cards[c].ethereal)
     kept = tuple(c for c in p.hand if not data.cards[c].ethereal)
@@ -195,12 +213,13 @@ def _end_turn(data: GameData, s: CombatState, rng: np.random.Generator) -> Comba
             added = tuple(cid for cid, n in move.add_cards for _ in range(n))
             p = replace(p, discard=tuple(sorted(p.discard + added)))
         if move.summon:
-            enemies.append(spawn(data, move.summon, rng))
+            kind = move.summon
+            enemies.append(spawn(data, SlotRoll(kind, roll_hp(data, kind, rngs.ai)), rngs.ai))
         history = e.history + (e.intent,)
         e = replace(
             e,
             history=history,
-            intent=next_intent(spec, history, rng),
+            intent=next_intent(spec, history, rngs.ai),
             vulnerable=max(e.vulnerable - 1, 0),
             weak=max(e.weak - 1, 0),
         )
@@ -212,12 +231,12 @@ def _end_turn(data: GameData, s: CombatState, rng: np.random.Generator) -> Comba
     if p.weak == weak_before:
         p = replace(p, weak=max(p.weak - 1, 0))
     s = replace(s, player=p, enemies=tuple(enemies), turn=s.turn + 1)
-    return _start_player_turn(data, s, rng)
+    return _start_player_turn(data, s, rngs)
 
 
-def _start_player_turn(data: GameData, s: CombatState, rng: np.random.Generator) -> CombatState:
+def _start_player_turn(data: GameData, s: CombatState, rngs: Rngs) -> CombatState:
     p = replace(s.player, block=0, energy=data.player.energy)
-    return replace(s, player=_draw(p, data.player.draw, rng))
+    return replace(s, player=_draw(p, data.player.draw, rngs.draw))
 
 
 def _draw(p: Player, n: int, rng: np.random.Generator) -> Player:

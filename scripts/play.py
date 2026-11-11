@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import argparse
 
-import numpy as np
-
 from minispire.agents import AGENTS
 from minispire.data import GameData, load_data
 from minispire.engine.combat import legal_actions
 from minispire.engine.enemies import describe_intent
+from minispire.engine.rng import Rngs, agent_rng
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import RunState
 from minispire.evaluate import action_label
@@ -64,15 +63,15 @@ def main() -> None:
 
     data = load_data()
     agent = AGENTS[args.agent]()
-    rng = np.random.default_rng(args.seed)
-    agent_rng = np.random.default_rng([args.seed, 1])
-    run = new_run(data, rng)
+    rngs = Rngs.from_seed(args.seed)
+    agent_stream = agent_rng(args.seed)
+    run = new_run(data, rngs)
 
     while not run.done:
         print()
         print(render(data, run))
         legal = legal_actions(data, run.combat)
-        suggestion = agent.act(data, run.combat, legal, agent_rng)
+        suggestion = agent.act(data, run.combat, legal, agent_stream)
         for i, a in enumerate(legal):
             mark = f"  <- {agent.name}" if a == suggestion else ""
             print(f"    [{i}] {action_label(run.combat, a)}{mark}")
@@ -88,7 +87,7 @@ def main() -> None:
             else:
                 print("  ? type an index, or Enter to take the suggestion")
                 continue
-        run = run_step(data, run, action, rng)
+        run = run_step(data, run, action, rngs)
 
     print()
     print("RUN WON" if run.won else "RUN LOST", f"final HP {max(run.combat.player.hp, 0)}")

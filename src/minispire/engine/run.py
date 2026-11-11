@@ -4,28 +4,33 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import numpy as np
-
 from minispire.data import GameData
-from minispire.engine.combat import new_combat, step
+from minispire.engine.combat import new_combat, roll_lineup, step
+from minispire.engine.rng import Rngs
 from minispire.engine.state import Action, FightResult, RunState
 
 
-def new_run(data: GameData, rng: np.random.Generator) -> RunState:
+def new_run(data: GameData, rngs: Rngs) -> RunState:
+    """Roll the whole run's setup from `rngs.setup` before any card is drawn: the encounters,
+    then each fight's members and enemy HP in fight order. Nothing in play reads that stream,
+    so a seed's three lineups are the same however the fights go."""
     remaining = {pool: list(members) for pool, members in data.pools.items()}
     encounters = []
     for pool in data.fights:
         members = remaining[pool]
-        encounters.append(members.pop(int(rng.integers(len(members)))))
+        encounters.append(members.pop(int(rngs.setup.integers(len(members)))))
+    lineups = tuple(roll_lineup(data, enc, rngs.setup) for enc in encounters)
     max_hp = data.player.max_hp
-    combat = new_combat(data, encounters[0], hp=max_hp, max_hp=max_hp, rng=rng)
-    return RunState(encounters=tuple(encounters), combat=combat, hp_at_fight_start=max_hp)
+    combat = new_combat(data, lineups[0], hp=max_hp, max_hp=max_hp, rngs=rngs)
+    return RunState(
+        encounters=tuple(encounters), combat=combat, lineups=lineups, hp_at_fight_start=max_hp
+    )
 
 
-def run_step(data: GameData, run: RunState, action: Action, rng: np.random.Generator) -> RunState:
+def run_step(data: GameData, run: RunState, action: Action, rngs: Rngs) -> RunState:
     if run.done:
         raise ValueError("run is over")
-    combat = step(data, run.combat, action, rng)
+    combat = step(data, run.combat, action, rngs)
     if not combat.done:
         return replace(run, combat=combat)
 
@@ -46,7 +51,7 @@ def run_step(data: GameData, run: RunState, action: Action, rng: np.random.Gener
         return replace(run, combat=healed, results=results, done=True, won=True)
     return replace(
         run,
-        combat=new_combat(data, run.encounters[nxt], hp=hp, max_hp=max_hp, rng=rng),
+        combat=new_combat(data, run.lineups[nxt], hp=hp, max_hp=max_hp, rngs=rngs),
         fight_index=nxt,
         hp_at_fight_start=hp,
         results=results,
