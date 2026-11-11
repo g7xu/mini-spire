@@ -4,88 +4,83 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mini-Spire board</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/shell.css">
 </head>
-<body>
-<main class="app">
-  <div class="stage-wrap" id="stage-wrap">
-  <section class="stage" id="stage" aria-label="Battle">
-    <div class="scene" id="scene"></div>
-    <div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="topbar">
-      <span class="tb-left" id="top-left"></span>
-      <span class="tb-mid" id="top-mid"></span>
-      <span class="tb-right" id="top-right"></span>
-    </div>
-    <div class="relics" id="relics"></div>
-    <div class="field">
-      <div class="side player-side" id="player-side"></div>
-      <div class="side enemy-side" id="enemy-side"></div>
-    </div>
-    <div class="energy-orb" id="energy"></div>
-    <button class="pile draw" id="draw" title="Draw pile"></button>
-    <button class="pile discard" id="discard" title="Discard pile"></button>
-    <button class="pile exhaust" id="exhaust" title="Exhausted" hidden></button>
-    <button class="end-turn" id="end-turn" disabled>End Turn</button>
-    <div class="hand" id="hand"></div>
-    <svg class="aim" id="aim" viewBox="0 0 960 640" aria-hidden="true"></svg>
-    <div class="fx" id="fx" aria-hidden="true"></div>
-    <div class="turn-banner" id="turn-banner" hidden></div>
-    <div class="pile-view" id="pile-view" hidden></div>
-    <div class="tip" id="tip" hidden></div>
-    <div class="banner" id="banner" hidden></div>
-  </section>
+<body class="shell">
+<header class="top">
+  <h1>Mini-Spire</h1>
+  <nav class="modes">
+    <a href="#watch" data-tab="watch">Watch an agent</a>
+    <a href="#play" data-tab="play">Play</a>
+    <a href="#versus" data-tab="versus">Versus</a>
+  </nav>
+  <a class="sign-out" id="sign-out" href="/api/logout" hidden>Sign out</a>
+</header>
+
+<!-- Each mode keeps its own boards, so switching away and back picks up where it was. -->
+<section class="mode" data-mode="watch" hidden>
+  <div class="controls">
+    <label>Agent <select class="agent"></select></label>
+    <label>Seed <input type="number" class="seed" value="100000" min="0"></label>
+    <button class="go primary">Load</button>
+    <span class="sep"></span>
+    <button class="restart" title="Back to the start of the run">⏮</button>
+    <button class="back" title="Undo one decision">◀</button>
+    <button class="step" title="The agent plays one card">▶ One card</button>
+    <button class="turn" title="The agent plays its whole turn">⏭ Turn</button>
+    <button class="auto">Auto ▶</button>
+    <label class="speed">Speed <input type="range" class="rate" min="0.5" max="4" step="0.5" value="1.5"><span class="rate-val">1.5×</span></label>
   </div>
+  <div class="solo">
+    <div class="boards"></div>
+    <aside class="panel">
+      <div class="seeds"></div>
+      <div class="summary"></div>
+      <div class="fights"></div>
+    </aside>
+  </div>
+</section>
 
-  <aside class="board" aria-label="Commentary">
-    <nav class="tabs">
-      <button class="tab active" data-mode="replay">Replay</button>
-      <button class="tab" data-mode="play">Play</button>
-      <a class="tab-link" href="/versus">Versus</a>
-      <a class="sign-out" id="sign-out" href="/api/logout" hidden>Sign out</a>
-    </nav>
+<section class="mode" data-mode="play" hidden>
+  <div class="controls">
+    <label>Seed <input type="number" class="seed" value="0" min="0"></label>
+    <label>Compare with <select class="agent"></select></label>
+    <button class="go primary">New run</button>
+    <span class="sep"></span>
+    <label class="check"><input type="checkbox" class="advise"> Show the agent's pick</label>
+  </div>
+  <div class="solo">
+    <div class="boards"></div>
+    <aside class="panel">
+      <div class="summary"></div>
+      <div class="agreement" hidden></div>
+      <div class="fights"></div>
+    </aside>
+  </div>
+</section>
 
-    <div class="controls" id="mode-replay">
-      <div class="row">
-        <label>Agent <select id="replay-agent"></select></label>
-        <span class="pos" id="pos"></span>
-      </div>
-      <div class="seeds" id="seed-list"></div>
-      <div class="transport">
-        <button id="first" title="First (Home)">⏮</button>
-        <button id="prev" title="Previous (←)">◀</button>
-        <button id="toggle" title="Play / pause (space)">▶</button>
-        <button id="next" title="Next (→)">▶|</button>
-        <button id="last" title="Last (End)">⏭</button>
-        <label class="speed"><input type="range" id="speed" min="0.25" max="4" step="0.25" value="1"><span id="speed-val">1</span>/s</label>
-      </div>
-    </div>
-
-    <div class="controls" id="mode-play" hidden>
-      <div class="row">
-        <label>Seed <input type="number" id="play-seed" value="0" min="0"></label>
-        <label>Agent <select id="play-agent"></select></label>
-        <button id="new-run">New run</button>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="advise" checked> Show the agent's pick</label>
-        <button id="agent-step">Agent plays one</button>
-        <button id="agent-fight">Agent finishes fight</button>
-      </div>
-    </div>
-
-    <section class="commentary">
-      <h2 id="c-title"></h2>
-      <p id="c-situation"></p>
-      <p id="c-agent" class="agent-line"></p>
-      <ol id="action-list" class="action-list"></ol>
-      <h3>What happened</h3>
-      <ul id="log" class="log"></ul>
-    </section>
-  </aside>
-</main>
-<script src="/static/art.js"></script>
-<script src="/static/fx.js"></script>
-<script src="/static/app.js"></script>
+<section class="mode" data-mode="versus" hidden>
+  <div class="controls">
+    <label>Seed <input type="number" class="seed" value="0" min="0"></label>
+    <label>Left <select class="left"></select></label>
+    <span class="vs-mark">vs</span>
+    <label>Right <select class="agent"></select></label>
+    <button class="go primary">Start</button>
+    <span class="sep"></span>
+    <label class="check human-only"><input type="checkbox" class="advise"> Show the right agent's pick on my board</label>
+    <span class="agents-only" hidden>
+      <button class="turn">⏭ Next turn</button>
+      <button class="auto">Auto ▶</button>
+    </span>
+  </div>
+  <p class="note">One seed, so both sides meet the same encounters. Card draws split as soon as the two play differently: compare what each side gets out of its turns.</p>
+  <div class="boards duo"></div>
+  <div class="below">
+    <div class="summary"></div>
+    <div class="agreement" hidden></div>
+    <div class="fights"></div>
+  </div>
+</section>
+<script src="/static/shell.js"></script>
 </body>
 </html>

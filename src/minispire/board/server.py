@@ -43,7 +43,7 @@ PUBLIC_PATHS = {"/login", "/static/login.css", "/api/login", "/api/logout"}
 SECURITY_HEADERS = [
     ("Cache-Control", "no-store"),
     ("X-Content-Type-Options", "nosniff"),
-    ("X-Frame-Options", "SAMEORIGIN"),  # the versus page frames two boards
+    ("X-Frame-Options", "SAMEORIGIN"),  # the page frames its boards
     ("Referrer-Policy", "same-origin"),
 ]
 
@@ -265,10 +265,10 @@ def handle(board: Board, method: str, target: str, cookie: str, body: bytes) -> 
 
 
 def _get(board: Board, path: str, q: dict[str, str], authed: bool) -> Response:
-    if path == "/":
+    if path in ("/", "/versus"):
         return _static("index.html")
-    if path == "/versus":
-        return _static("versus.html")
+    if path == "/board":
+        return _static("board.html")
     if path == "/login":
         return _redirect("/") if board.password is None or authed else _static("login.html")
     if path.startswith("/static/"):

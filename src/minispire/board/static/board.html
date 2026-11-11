@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini-Spire board</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="app">
+  <div class="stage-wrap" id="stage-wrap">
+  <section class="stage" id="stage" aria-label="Battle">
+    <div class="scene" id="scene"></div>
+    <div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="topbar">
+      <span class="tb-left" id="top-left"></span>
+      <span class="tb-mid" id="top-mid"></span>
+      <span class="tb-right" id="top-right"></span>
+    </div>
+    <div class="relics" id="relics"></div>
+    <div class="field">
+      <div class="side player-side" id="player-side"></div>
+      <div class="side enemy-side" id="enemy-side"></div>
+    </div>
+    <div class="energy-orb" id="energy"></div>
+    <button class="pile draw" id="draw" title="Draw pile"></button>
+    <button class="pile discard" id="discard" title="Discard pile"></button>
+    <button class="pile exhaust" id="exhaust" title="Exhausted" hidden></button>
+    <button class="end-turn" id="end-turn" disabled>End Turn</button>
+    <div class="hand" id="hand"></div>
+    <svg class="aim" id="aim" viewBox="0 0 960 640" aria-hidden="true"></svg>
+    <div class="fx" id="fx" aria-hidden="true"></div>
+    <div class="turn-banner" id="turn-banner" hidden></div>
+    <div class="pile-view" id="pile-view" hidden></div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="banner" id="banner" hidden></div>
+  </section>
+  </div>
+
+  <aside class="board" aria-label="Commentary">
+    <nav class="tabs">
+      <button class="tab active" data-mode="replay">Replay</button>
+      <button class="tab" data-mode="play">Play</button>
+      <a class="tab-link" href="/">Versus</a>
+      <a class="sign-out" id="sign-out" href="/api/logout" hidden>Sign out</a>
+    </nav>
+
+    <div class="controls" id="mode-replay">
+      <div class="row">
+        <label>Agent <select id="replay-agent"></select></label>
+        <span class="pos" id="pos"></span>
+      </div>
+      <div class="seeds" id="seed-list"></div>
+      <div class="transport">
+        <button id="first" title="First (Home)">⏮</button>
+        <button id="prev" title="Previous (←)">◀</button>
+        <button id="toggle" title="Play / pause (space)">▶</button>
+        <button id="next" title="Next (→)">▶|</button>
+        <button id="last" title="Last (End)">⏭</button>
+        <label class="speed"><input type="range" id="speed" min="0.25" max="4" step="0.25" value="1"><span id="speed-val">1</span>/s</label>
+      </div>
+    </div>
+
+    <div class="controls" id="mode-play" hidden>
+      <div class="row">
+        <label>Seed <input type="number" id="play-seed" value="0" min="0"></label>
+        <label>Agent <select id="play-agent"></select></label>
+        <button id="new-run">New run</button>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="advise" checked> Show the agent's pick</label>
+        <button id="agent-step">Agent plays one</button>
+        <button id="agent-fight">Agent finishes fight</button>
+      </div>
+    </div>
+
+    <section class="commentary">
+      <h2 id="c-title"></h2>
+      <p id="c-situation"></p>
+      <p id="c-agent" class="agent-line"></p>
+      <ol id="action-list" class="action-list"></ol>
+      <h3>What happened</h3>
+      <ul id="log" class="log"></ul>
+    </section>
+  </aside>
+</main>
+<script src="/static/art.js"></script>
+<script src="/static/fx.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

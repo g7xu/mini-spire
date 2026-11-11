@@ -146,9 +146,12 @@ def test_live_auto_plays_one_turn(server):
     assert recs[-1]["turn"] == 2 and recs[-1]["fight"] == 0
 
 
-def test_versus_page_is_served_and_frameable(server):
-    res, body = request(server, "GET", "/versus")
-    assert res.status == 200 and b"<iframe" in body
+def test_page_and_its_framed_board(server):
+    res, body = request(server, "GET", "/")
+    assert res.status == 200 and b'data-mode="versus"' in body and b"shell.js" in body
+    assert request(server, "GET", "/versus")[1] == body
+    res, body = request(server, "GET", "/board?embed=1&side=left&control=human")
+    assert res.status == 200 and b"app.js" in body
     assert res.getheader("X-Frame-Options") == "SAMEORIGIN"
 
 

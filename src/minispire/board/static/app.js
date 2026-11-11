@@ -1199,7 +1199,8 @@ async function live(actions, auto) {
       renderBoard(rec);
       return;
     }
-    FX.state.rate = auto === "fight" ? 3 : auto === "turn" ? S.turnRate : 1;
+    // An agent's own board (watch and versus) plays at the page's chosen speed.
+    FX.state.rate = auto === "fight" ? 3 : EMBED && EMBED.control === "agent" ? S.turnRate : 1;
     let prev = before;
     for (const r of records) {
       await transition(prev, r);
@@ -1226,10 +1227,23 @@ async function onCommand(m) {
     S.history = [];
     S.target = 0;
     await live([]);
-  } else if (m.cmd === "turn") {
+  } else if (m.cmd === "turn" || m.cmd === "step") {
+    // "turn": the agent plays until it ends its turn; "step": one decision.
     while (S.busy) await new Promise((r) => setTimeout(r, 80));
-    if (current() && !current().done) await live(S.live.actions, "turn");
-    else report();
+    const rec = current();
+    if (!rec || rec.done) return report();
+    if (m.cmd === "turn") await live(S.live.actions, "turn");
+    else await live(S.live.actions.concat([rec.suggestion]));
+  } else if (m.cmd === "back") {
+    // Undo the last decision: the earlier records are already here, so nothing is fetched.
+    while (S.busy) await new Promise((r) => setTimeout(r, 80));
+    if (S.history.length > 1) {
+      S.history.pop();
+      S.live.actions.pop();
+      S.history.forEach((rec, k) => (rec.taken = S.live.actions[k]));
+      render();
+    }
+    report();
   } else if (m.cmd === "advise") {
     S.advise = !!m.on;
     if (current()) render();

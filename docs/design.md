@@ -190,19 +190,26 @@ the draw, discard or exhaust pile lists its cards (the draw pile sorted, since i
 hidden). Hovering an intent, status, relic or keyword shows a tooltip. Identical actions (two
 Strikes on the same enemy) share one row in the list beside the stage.
 
-**Versus** (`/versus`): two boards on one seed, side by side, each the normal board in an iframe
-in embed mode (`/?embed=1&side=left&control=human|agent`) that the parent drives with
-`postMessage` and that reports its full record history after every move. Left is you or an agent,
-right is an agent. With you on the left, the right agent plays each turn once you have ended the
-same turn (`POST /api/live` with `auto: "turn"`), and when it finishes a fight sooner it waits for
-you at the next one; agent against agent advances with Next turn or Auto. Encounters and enemy HP
-are the same on both sides; card draws split as soon as the two play differently, which is
-intended: the comparison is what each side gets out of its turns. Below the boards: a run
-summary (clear, final HP, HP lost and turns per fight, damage dealt, block gained; the winner is
-decided by clear, then final HP, then fewer turns), and one table per fight with, for each turn,
-the cards each side played, damage to enemy HP, block gained and HP lost. Your live game asks the
-right agent for its pick at every decision, so your cards are underlined where it would have
-played something else in your exact position, with an agreement rate over all your decisions.
+**The page** (`/`, `static/index.html` + `shell.js`) has three tabs, each keeping its own
+boards, so switching away and back keeps your place: **Watch an agent** (one agent's run on a
+seed, stepped a card or a turn at a time, undo one decision, Auto with a speed; the evaluation
+seeds are listed with that agent's result), **Play** (your own run, compared with what a chosen
+agent would have done) and **Versus** (`/versus` opens it: you or an agent against an agent on the
+same seed, side by side). Every board is the board page in embed mode
+(`/board?embed=1&side=…&control=human|agent`) in an iframe: the page drives it with `postMessage`
+commands (`new`, `step`, `turn`, `back`, `rate`, `advise`) and it reports its full record history
+after every move. With you in a match, an agent board plays each turn once you have ended the same
+turn (`POST /api/live` with `auto: "turn"`) and waits at the next fight if it gets there first;
+agents alone advance with Next turn or Auto. Card draws split as soon as two sides play
+differently, which is intended: the comparison is what each side gets out of its turns.
+
+Beside or below the boards, all computed from the records: a run summary (clear, final HP, HP
+lost and turns per fight, damage dealt, block gained; between two sides the winner is decided by
+clear, then final HP, then fewer turns) and one table per fight with, for each turn, the cards
+played, damage to enemy HP, block gained and HP lost. A human board asks the comparison agent for
+its pick at every decision, so your cards are underlined where it would have played something else
+in your exact position, with an agreement rate over all your decisions. `/board` without `embed`
+is still the single board with the written commentary beside it.
 
 Animations live in `static/fx.js` and only ever move clones in an overlay, so the stage is still a
 function of one record: stepping forward one record (replay ▶|, autoplay, or a live move) plays
