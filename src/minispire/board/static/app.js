@@ -547,21 +547,26 @@ function cardHtml(cid, p, cls = "", attrs = "") {
 function intentHtml(e, p) {
   const m = S.meta.enemies[e.kind].moves[e.intent];
   const it = intentOf(e, p);
-  let main;
-  let n = "";
-  if (m.damage) {
-    main = ART.ICONS.attack(it.total);
-    n = `${perHit(m, e, p)}${m.hits > 1 ? `x${m.hits}` : ""}`;
-  } else main = ART.ICONS[it.kind] || ART.ICONS.buff;
-  const extras = [];
-  const push = (k) => k !== it.kind && !extras.includes(k) && extras.push(k);
+  // One icon per effect, each beside its own amount. Debuffs, added cards and summons carry no
+  // number: their amounts are turns or card counts, which read wrongly next to damage and block.
+  const amount = {
+    attack: m.damage ? `${perHit(m, e, p)}${m.hits > 1 ? `x${m.hits}` : ""}` : "",
+    defend: m.block ? `${m.block}` : "",
+    buff: m.strength ? `+${m.strength}` : "",
+  };
+  const kinds = [];
+  const push = (k) => !kinds.includes(k) && kinds.push(k);
+  push(m.damage ? "attack" : ART.ICONS[it.kind] ? it.kind : "buff");
   if (m.block) push("defend");
   if (m.strength) push("buff");
   if (m.vulnerable || m.weak || m.frail || m.constrict || m.tangled || m.shrink) push("debuff");
   if (Object.keys(m.add_cards || {}).length) push("status");
   if (m.summon) push("summon");
-  const more = extras.length ? `<span class="extra">${extras.map((k) => ART.ICONS[k]).join("")}</span>` : "";
-  return `<div class="intent ${it.kind}" ${tip(it.name, `Intends to ${it.words}.`)}>${main}${n ? `<span class="n">${n}</span>` : ""}${more}</div>`;
+  const parts = kinds.map((k) => {
+    const icon = k === "attack" ? ART.ICONS.attack(it.total) : ART.ICONS[k];
+    return `<span class="part">${icon}${amount[k] ? `<span class="n">${amount[k]}</span>` : ""}</span>`;
+  });
+  return `<div class="intent ${it.kind}" ${tip(it.name, `Intends to ${it.words}.`)}>${parts.join("")}</div>`;
 }
 
 function vitalsHtml(c, key) {

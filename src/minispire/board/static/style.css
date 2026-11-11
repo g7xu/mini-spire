@@ -119,11 +119,12 @@ button, select, input { font: inherit; }
 .creature.targeted .reticle { opacity: 1; animation: reticle .6s ease-in-out infinite alternate; }
 @keyframes reticle { to { inset: -2px 0 2px; } }
 
-.intent { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content; display: flex; align-items: flex-end; gap: 0; cursor: help; animation: bob 1.6s ease-in-out infinite; z-index: 3; }
+.intent { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content; display: flex; align-items: flex-end; gap: 8px; cursor: help; animation: bob 1.6s ease-in-out infinite; z-index: 3; }
+.intent .part { display: flex; align-items: flex-end; }
 .intent svg { flex: none; width: 38px; height: 38px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
-.intent .n { font: 800 20px/1 var(--font-ui); color: #fff; margin-left: -6px; margin-bottom: -2px; -webkit-text-stroke: 1px #000; paint-order: stroke fill; text-shadow: 0 2px 0 #000, 0 0 6px #000; }
-.intent .extra { display: flex; margin-left: 2px; }
-.intent .extra svg { flex: none; width: 24px; height: 24px; margin-left: -6px; }
+.intent .n { font: 800 20px/1 var(--font-ui); color: #fff; margin-left: -3px; margin-bottom: -2px; -webkit-text-stroke: 1px #000; paint-order: stroke fill; text-shadow: 0 2px 0 #000, 0 0 6px #000; }
+.intent .part + .part svg { width: 28px; height: 28px; }
+.intent .part + .part .n { font-size: 17px; margin-left: 0; }
 .intent.down { color: #cfc6a8; font-size: 12px; align-items: center; }
 @keyframes bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -5px); } }
 
