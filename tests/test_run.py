@@ -1,8 +1,8 @@
 from dataclasses import replace
 
-import numpy as np
-
 from minispire.agents import GreedyAgent, RandomAgent
+from minispire.engine.combat import legal_actions
+from minispire.engine.rng import Rngs, agent_rng
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import PlayCard
 from minispire.evaluate import play_run, summarize
@@ -11,7 +11,7 @@ from minispire.evaluate import play_run, summarize
 def test_run_picks_two_distinct_weak_then_one_normal(data):
     normals = set()
     for seed in range(300):
-        run = new_run(data, np.random.default_rng(seed))
+        run = new_run(data, Rngs.from_seed(seed))
         a, b, c = run.encounters
         assert a != b
         assert {a, b} <= set(data.pools["weak"])
@@ -62,3 +62,48 @@ def test_runs_terminate(data):
     for seed in range(20):
         run = play_run(data, RandomAgent(), seed)
         assert run.done
+
+
+def fight_starts(data, agent, seed):
+    """Play `seed` with `agent` and return each fight's (encounter, [(kind, max_hp)]) as the
+    player first sees it, plus the turns each fight took. The player gets 9999 HP at every
+    fight start so even a random agent reaches all three; that changes play, not setup."""
+    rngs, agent_stream = Rngs.from_seed(seed), agent_rng(seed)
+    run = new_run(data, rngs)
+    seen, fight = [], -1
+    while not run.done:
+        if run.fight_index != fight:
+            fight = run.fight_index
+            run = replace(
+                run, combat=replace(run.combat, player=replace(run.combat.player, hp=9999))
+            )
+            seen.append((run.encounters[fight], [(e.kind, e.max_hp) for e in run.combat.enemies]))
+        legal = legal_actions(data, run.combat)
+        run = run_step(data, run, agent.act(data, run.combat, legal, agent_stream), rngs)
+    return seen, [r.turns for r in run.results]
+
+
+def test_setup_does_not_depend_on_play(data):
+    """Two agents on one seed meet the same encounters, enemy kinds and enemy HP in every
+    fight, though they play, draw and take turns differently (STS2 rolls setup up front)."""
+    turns_differ = 0
+    for seed in range(100_000, 100_020):
+        greedy, greedy_turns = fight_starts(data, GreedyAgent(), seed)
+        rand, rand_turns = fight_starts(data, RandomAgent(), seed)
+        assert len(greedy) == len(rand) == len(data.fights)
+        assert greedy == rand
+        run = new_run(data, Rngs.from_seed(seed))
+        assert [[(r.kind, r.hp) for r in lineup] for lineup in run.lineups] == [
+            kinds for _, kinds in greedy
+        ]
+        turns_differ += greedy_turns != rand_turns
+    assert turns_differ > 0  # the two really did play differently
+
+
+def test_setup_stream_is_used_only_at_run_start(data):
+    rngs = Rngs.from_seed(5)
+    run = new_run(data, rngs)
+    after_setup = rngs.setup.bit_generator.state
+    while not run.done:
+        run = run_step(data, run, legal_actions(data, run.combat)[-1], rngs)  # always end turn
+    assert rngs.setup.bit_generator.state == after_setup

@@ -3,7 +3,8 @@ from collections import Counter
 import numpy as np
 
 from minispire.data import MAX_ENEMIES
-from minispire.engine.combat import expand_encounter, new_combat
+from minispire.engine.combat import expand_encounter
+from tests.conftest import fight
 
 
 def expansions(data, encounter, seeds=300):
@@ -54,12 +55,12 @@ def test_strangler_friend_options(data):
 
 
 def test_slot_openers(data, rng):
-    s = new_combat(data, "pair_of_nibbits", 80, 80, rng)
+    s = fight(data, "pair_of_nibbits", rng)
     assert [e.intent for e in s.enemies] == ["hesitant_slice", "hiss"]
-    s = new_combat(data, "inklets", 80, 80, rng)
+    s = fight(data, "inklets", rng)
     assert [e.intent for e in s.enemies] == ["jab", "whirlwind", "jab"]
     assert all(e.slippery == 1 for e in s.enemies)
 
 
 def test_powers_are_set_at_spawn(data, rng):
-    assert new_combat(data, "cubex_construct", 80, 80, rng).enemies[0].artifact == 1
+    assert fight(data, "cubex_construct", rng).enemies[0].artifact == 1

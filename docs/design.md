@@ -16,6 +16,7 @@ data/*.yaml ──► minispire.data (load + validate) ──► GameData
   enemies intent rules, intent damage                  │
   combat  new_combat / legal_actions / step            │
   run     new_run / run_step (3 fights, heal)          │
+  rng     Rngs: setup / draw / ai streams              │
             │                                          │
             └──────────────► minispire.evaluate ◄──────┘
                              seeded runs → CSV rows + JSONL decisions
@@ -29,8 +30,9 @@ Three rules hold everything apart:
    `source:` line. Changing a value is a YAML edit and a test, never a code change.
 2. **The engine has no rewards.** Reward shaping belongs to the future `env.py` wrapper so it can
    be tuned without touching the rules, and so random and greedy call the engine directly.
-3. **`step` is pure and takes `rng`.** `step(data, state, action, rng) -> state` returns a new
-   frozen state. Nothing reads global randomness. This is what makes "1,000 seeded runs" mean
+3. **`step` is pure and takes `rngs`.** `step(data, state, action, rngs) -> state` returns a
+   new frozen state. `rngs` is an `engine.rng.Rngs` bundle of named generators (see Seeds);
+   nothing reads global randomness. This is what makes "1,000 seeded runs" mean
    the same thing for every agent, and makes undo and what-if trivial for the board.
 
 ## State and actions
@@ -52,8 +54,10 @@ Three rules hold everything apart:
 - Actions: `PlayCard(hand_index, target)` (target is `None` for skills) and `EndTurn()`.
   `legal_actions` enumerates them; `step` raises `ValueError` on an illegal one.
 
-`RunState(encounters, combat, fight_index, hp_at_fight_start, results, done, won)` wraps a
-combat and the carry-over. `results` is one `FightResult(encounter, hp_lost, turns)` per
+`RunState(encounters, combat, lineups, fight_index, hp_at_fight_start, results, done, won)`
+wraps a combat and the carry-over. `lineups` holds every fight's enemies as rolled at run start,
+one `SlotRoll(kind, hp, opener)` per slot; a fight's enemies are built from it when the fight
+begins, with only their first intent left to roll. `results` is one `FightResult(encounter, hp_lost, turns)` per
 finished fight.
 
 ## Rules
@@ -83,6 +87,7 @@ Values are base Ascension 0. All from slaythespire.wiki.gg, checked 2026-10-23; 
 | Turn | ethereal cards exhaust, hand discards → Constrict → Frail/Tangled tick → enemies act in slot order → Vulnerable/Weak tick → turn+1 → player block 0, energy 3, draw 5 |
 | Draw | sample from draw pile; when empty, discard becomes the draw pile mid-draw |
 | Run | `fights: [weak, weak, normal]`: two distinct weak encounters, then one of 12 normal ones, each uniform; enemy HP uniform on its range |
+| Randomness | separate streams per purpose, each seeded once at run start: `setup` rolls all three fights' encounters, members and enemy HP up front; `draw` does card draws and reshuffles; `ai` does enemy moves and summoned enemies' HP. STS2 does the same with Shuffle, MonsterAi and the combat streams, and rolls encounters up front from its UpFront stream ([tck.mn, v0.107.0](https://tck.mn/blog/correlated-randomness-sts2/)) |
 
 ### Assumptions to verify against the decompiled source
 
@@ -105,6 +110,7 @@ one-line edit plus a test update.
 | A killed illusion is untargetable until it revives | `state.Enemy.down_since` | Whether killing the Eye every turn stops all Dazed |
 | Twig Slime (M) has no cap on consecutive Chomps | `data/enemies/twig_slime_m.yaml` | One site claims at most 2 in a row |
 | Tracker Raider tracks only once | `data/enemies/tracker_raider.yaml` | Other sources loop back to Track |
+| Enemy HP and random encounter members are rolled up front with the encounters; first intents are rolled from the AI stream when the fight starts; `draw` and `ai` run on across fights, not reseeded per fight | `run.new_run`, `engine/rng.py` | The source covers encounters and names the streams, not when HP is rolled or whether combat streams are reseeded per fight |
 
 ## Data provenance
 
@@ -129,10 +135,16 @@ one-line edit plus a test update.
 
 - Evaluation seeds are **100000–100999** (`evaluate.EVAL_SEED_START`). Training never uses them.
   Training seeds are below 100000.
-- A seed drives the engine's `numpy.random.default_rng(seed)`. The agent gets its own stream,
-  `default_rng([seed, 1])`, so a random agent's choices do not change the encounters and draws
-  another agent sees on the same seed. Draws still depend on when cards are drawn, so two agents
-  share encounters and enemy HP rolls exactly, and card draws only up to their own choices.
+- A seed drives `engine.rng.Rngs.from_seed(seed)`: three generators, `default_rng([seed, k])`
+  with `setup` k=2, `draw` k=3, `ai` k=4, after STS2's per-purpose streams (see Rules). The agent
+  gets its own, `default_rng([seed, 1])` (`rng.agent_rng`), so an agent's own randomness never
+  moves the engine's.
+- `new_run` rolls the whole setup from `setup` before the first draw: the three encounters, then
+  each fight's members (`one_of`, `sample`) and every enemy's HP. Nothing during play reads
+  `setup` again. So two agents on one seed meet **the same encounters, enemies and enemy HP in
+  all three fights**, whatever happens in between (`tests/test_run.py`). Card draws and enemy
+  moves follow play: they match only until the two agents' choices diverge, since a longer
+  fight 1 pulls more from `draw` and `ai` before fight 2 begins.
 - Rows from the same seed are paired across agents: report "DQN cleared where greedy died"
   counts, not just two clear rates.
 
@@ -159,43 +171,127 @@ is the single builder of this shape; the live server uses it too.
 
 ## Board
 
-`scripts/serve_board.py` serves `minispire/board/static/` and a JSON API from stdlib
-`http.server`; no framework, no build step, no dependencies. The page is a pure function of one
-decision record: replay mode walks the records of a seed from `runs/<agent>.jsonl`, play mode
-asks the server for the next record after each action. Both modes draw the same way.
+`minispire/board/server.py` serves `minispire/board/static/` and a JSON API; no framework, no
+build step, no dependencies. One `handle()` routes every request, behind two adapters: stdlib
+`http.server` for local use (`scripts/serve_board.py`, http://127.0.0.1:8765, `--port` to move
+it) and WSGI for Vercel (`api/index.py`, with `vercel.json` bundling `src/` and `data/`).
+
+The server is **stateless and computes everything on request**: there is no cache, no session,
+and it reads no log from `runs/`. Since the engine is deterministic given a seed, a game is fully
+described by its seed, its agent and the legal-action indices taken so far. Every request sends
+those, and the server rebuilds the run from the seed, replays the indices and returns the records
+after the last one (`live_records`). The agent is asked for its pick at every decision on the
+way, replayed or not, so its own random stream matches the original game. A request therefore
+costs a replay of the run so far, which is milliseconds for a run of under 200 decisions.
 
 | Route | Returns |
 |---|---|
-| `GET /api/meta` | card and enemy specs for rendering, agent names, fight count |
-| `GET /api/replays` | per log: agent, seeds, and `cleared` / `final_hp` from the matching CSV |
-| `GET /api/replay?agent=&seed=` | that seed's records, terminal record last |
-| `POST /api/live/new {seed, agent}` | `{session, record}`; the record also carries `suggestion` (index of the agent's pick) |
-| `POST /api/live/step {session, action}` | `{record}`; 400 on an illegal index |
+| `GET /`, `/versus` | the page (`static/index.html`); `/versus` opens its Versus tab |
+| `GET /board` | one board (`static/board.html`), embedded by the page or on its own |
+| `GET /api/meta` | card and enemy specs for rendering, agent names, fight count, whether login is on |
+| `GET /api/replays?agent=&start=&count=` | `seed`, `cleared`, `final_hp` for `count` seeds (at most 100) from `start`, each run played now |
+| `GET /api/replay?agent=&seed=` | that seed's full run as records, played now, terminal record last |
+| `POST /api/live {seed, agent, actions, auto?}` | `{actions, records}`: the records after the last action. Each record carries `suggestion`, the index of the agent's pick. With `auto: "turn"` or `"fight"` the agent keeps playing its own picks to the end of its turn or of the fight, and `actions` comes back extended. 400 on an illegal index |
+| `GET /login`, `POST /api/login`, `GET /api/logout` | the team login (below) |
 
-Replay logs are indexed by byte offset per seed on first use, so loading a seed reads only
-its lines. Live sessions are in-memory, at most 32. The server binds 127.0.0.1 only and
-renders names from `data/` YAML into HTML without escaping; it is a local single-user tool.
+The page is a pure function of one decision record, whether that record came from a replay or
+from live play, so both draw the same way. Watch an agent is live play in which the agent makes
+every move (`auto: "turn"` for a turn, one suggestion for a card); the standalone `/board` replays
+a seed with `/api/replay`. The evaluation seed list asks `/api/replays` for 50 seeds at a time,
+which plays those 50 runs.
 
-In live play, clicking an enemy selects the target and a card click resolves to the legal action
-on that target. Identical actions (two Strikes on the same enemy) share one row in the list.
+`BOARD_PASSWORD` turns on one shared team password, exchanged for a signed cookie
+(`board/auth.py`) so that nothing is kept server-side. Without it the board is open, which is
+meant for local use only. On Vercel (`VERCEL` set) a missing password fails closed: every request
+gets 503. Responses are `no-store` and frameable only by the same origin, since the page frames
+its boards.
+
+The stage is drawn and played the way the game is: a fixed 960 x 640 scene scaled to its
+column, the hand fanned at the bottom, energy and the draw pile bottom-left, discard and End Turn
+bottom-right, intents above enemies, block and statuses under the HP bars. All art is original
+inline SVG in `static/art.js` (scene, Ironclad, one sprite per enemy kind, card art, intent and
+status icons); no image files and nothing taken from the game. `tests/test_board.py` fails if an
+enemy or card in `data/` has no art.
+
+Live play: drag a card (or click it, then click) onto an enemy to play an attack, with an arrow
+from the card to the pointer; drag a skill above the hand to play it. Keys: 1-9/0 pick up the n-th
+card of the hand, Enter plays it on the selected enemy (the one last clicked), E ends the turn,
+Esc or right-click puts it back. A, S and X list the draw, discard and exhaust piles, as clicking
+a pile does (the draw pile sorted, since its order is hidden); the same key again or Esc closes
+the list, and no other key acts while it is open. Keys typed into a field, or with Cmd, Ctrl or
+Alt held, are left alone. On the page the boards are frames, so the page forwards these keys to
+your board when the focus is outside it. Hovering an intent, status, relic or keyword shows a
+tooltip. Identical actions (two Strikes on the same enemy) share one row in the list beside the
+stage.
+
+Input is buffered, as in the game: you may pick up and play the next card while the last play's
+request or animation is still running. A played card leaves the hand at once and waits in a row
+mid-stage with its energy already taken off the orb; cards you can no longer afford after the
+queue are not playable. The page sends the queued plays one at a time, each as a legal-action
+index on the newest record, so each resolves against the state the plays before it left. Copies
+of a card are identical, so a queued play takes any copy still in hand. A queued play that has
+become illegal (energy short, target dead, card gone, or the fight or turn over, say because an
+earlier play won the fight) is dropped: its card goes back to the hand and nothing is sent. End
+turn queues behind any plays already waiting and stops further input until the enemy turn is
+over. Since only plays actually made reach the action list, the records, the turn tables and undo
+see exactly what was played. Undo waits for the queue to drain first; a new run drops it.
+
+**The page** (`/`, `static/index.html` + `shell.js`) has three tabs, each keeping its own
+boards, so switching away and back keeps your place: **Watch an agent** (one agent's run on a
+seed, stepped a card or a turn at a time, undo one decision, Auto with a speed; the evaluation
+seeds are listed with that agent's result), **Play** (your own run, compared with what a chosen
+agent would have done) and **Versus** (`/versus` opens it: you or an agent against an agent on the
+same seed, side by side). Each tab's 🎲 Random seed button writes a seed from 0 to 999,999 into
+its seed box, so the run can be read off and replayed, and starts it. Every board is the board
+page in embed mode
+(`/board?embed=1&side=…&control=human|agent`) in an iframe: the page drives it with `postMessage`
+commands (`new`, `step`, `turn`, `back`, `rate`, `advise`) and it reports its full record history
+after every move. With you in a match, an agent board plays each turn once you have ended the same
+turn (`POST /api/live` with `auto: "turn"`) and waits at the next fight if it gets there first;
+agents alone advance with Next turn or Auto. Every side meets the same encounters, enemies and
+enemy HP in all three fights, since the run's setup is rolled up front (see Seeds). Card draws and
+enemy moves split as soon as two sides play differently, which is intended: the comparison is
+what each side gets out of its turns.
+
+Beside or below the boards, all computed from the records: a run summary (clear, final HP, HP
+lost and turns per fight, damage dealt, block gained; between two sides the winner is decided by
+clear, then final HP, then fewer turns) and one table per fight with, for each turn, the cards
+played, damage to enemy HP, block gained and HP lost. A human board asks the comparison agent for
+its pick at every decision, so your cards are underlined where it would have played something else
+in your exact position, with an agreement rate over all your decisions. `/board` without `embed`
+is still the single board with the written commentary beside it.
+
+Animations live in `static/fx.js` and only ever move clones in an overlay, so the stage is still a
+function of one record: stepping forward one record (replay ▶|, autoplay, or a live move) plays
+the transition between the two records (card flies to the middle, hit and damage numbers, card
+to the discard pile; end of turn: hand discarded, "Enemy Turn", each enemy acts in slot order,
+"Player Turn", new hand dealt from the draw pile; the last kill of a fight: death, "Victory",
+Burning Blood heal, next encounter walks in). Any other jump redraws at once. The record after a
+fight's last kill already belongs to the next fight, so that hit's numbers are worked out in the
+page from the card and the enemy's block. A newer step cancels a running transition, every
+animation has a timer fallback so a page that is not painting cannot stall the game, and
+`prefers-reduced-motion` turns them off.
 
 ## Baseline (1,000 eval seeds, full Overgrowth roster)
 
 | agent | clear rate | final HP (wins) | HP lost f1 / f2 / f3 |
 |---|---|---|---|
-| random | 0.012 | 14.1 | 38.4 / 32.1 / 31.0 |
-| greedy | 0.554 | 34.7 | 8.1 / 8.0 / 58.5 |
+| random | 0.019 | 14.0 | 38.6 / 32.5 / 31.3 |
+| greedy | 0.568 | 34.4 | 8.0 / 8.2 / 58.1 |
+
+Rerun after the stream split, so these are not comparable seed-for-seed with numbers from
+before it; the old baseline was 0.012 / 0.554.
 
 Greedy's clear rate by third fight:
 
 | encounter | clear | encounter | clear |
 |---|---|---|---|
-| Overgrowth Crawlers | 0.00 | Fogmog | 0.75 |
-| A Pair of Nibbits | 0.08 | Swarm of Slimes | 0.81 |
-| Ruby Raiders | 0.10 | Shroom and Slime | 0.89 |
-| Strangler and Friend | 0.31 | Inklets | 0.99 |
-| Overgrowth Flora | 0.35 | Mawler | 1.00 |
-| Cubex Construct | 0.57 | Vine Shambler | 1.00 |
+| Overgrowth Crawlers | 0.00 | Fogmog | 0.74 |
+| A Pair of Nibbits | 0.11 | Shroom and Slime | 0.79 |
+| Ruby Raiders | 0.16 | Swarm of Slimes | 0.82 |
+| Overgrowth Flora | 0.23 | Inklets | 0.99 |
+| Strangler and Friend | 0.28 | Mawler | 1.00 |
+| Cubex Construct | 0.59 | Vine Shambler | 1.00 |
 
 The weak pool is not the problem (about 8 HP lost per fight). The losses come from strength
 scaling in multi-enemy fights: greedy spreads its Strikes across enemies and over-blocks while

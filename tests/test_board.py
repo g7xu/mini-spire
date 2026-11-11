@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import threading
 from urllib.parse import urlencode
 
@@ -54,6 +55,25 @@ def test_index_page_and_static(server):
     assert request(server, "GET", "/static/../server.py")[0].status == 404
 
 
+def test_static_art_covers_the_roster(server, data):
+    """Every enemy has a sprite and a size and every card has art, so a new YAML entry
+    cannot reach the board as a blank figure."""
+    res, body = request(server, "GET", "/static/art.js")
+    assert res.status == 200 and res.getheader("Content-Type").startswith("text/javascript")
+    src = body.decode()
+
+    def block(name):
+        start = src.index(f"const {name} = {{")
+        return src[start : src.index("};", start)]
+
+    for kind in data.enemies:
+        assert re.search(rf"\b{kind}\b", block("SPRITES")), kind
+        assert re.search(rf"\b{kind}:", block("HEIGHT")), kind
+    for cid in data.cards:
+        assert re.search(rf"\b{cid}:", block("CARD_ART")), cid
+    assert request(server, "GET", "/static/fx.js")[0].status == 200
+
+
 def test_meta(server):
     status, meta = call(server, "GET", "/api/meta")
     assert status == 200
@@ -61,6 +81,7 @@ def test_meta(server):
     assert len(meta["enemies"]) == 21 and len(meta["encounters"]) == 16
     assert meta["fights"] == 3 and meta["auth"] is False
     assert "greedy" in meta["agents"]
+    assert meta["player"]["relic_heal"] == 6
 
 
 def test_replay_summaries_match_the_engine(server, data):
@@ -110,6 +131,28 @@ def test_live_auto_finishes_the_fight(server):
     recs = res["records"]
     assert recs[0]["fight"] == 0 and len(res["actions"]) == len(recs) - 1
     assert recs[-1]["fight"] == 1 or recs[-1]["done"]
+
+
+def test_live_auto_plays_one_turn(server):
+    status, res = call(
+        server, "POST", "/api/live", {"seed": 3, "agent": "greedy", "actions": [], "auto": "turn"}
+    )
+    assert status == 200
+    recs = res["records"]
+    # The opening decision, then each play up to and including the agent's End turn.
+    assert len(res["actions"]) == len(recs) - 1
+    assert recs[-2]["actions"][res["actions"][-1]] == {"end": True}
+    assert all(not r["actions"][a].get("end") for r, a in zip(recs[:-2], res["actions"][:-1]))
+    assert recs[-1]["turn"] == 2 and recs[-1]["fight"] == 0
+
+
+def test_page_and_its_framed_board(server):
+    res, body = request(server, "GET", "/")
+    assert res.status == 200 and b'data-mode="versus"' in body and b"shell.js" in body
+    assert request(server, "GET", "/versus")[1] == body
+    res, body = request(server, "GET", "/board?embed=1&side=left&control=human")
+    assert res.status == 200 and b"app.js" in body
+    assert res.getheader("X-Frame-Options") == "SAMEORIGIN"
 
 
 def test_live_rejects_bad_input(server):

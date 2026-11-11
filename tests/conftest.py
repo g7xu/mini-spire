@@ -4,7 +4,9 @@ import numpy as np
 import pytest
 
 from minispire.data import load_data
+from minispire.engine.combat import new_combat, roll_lineup
 from minispire.engine.enemies import initial_intent
+from minispire.engine.rng import Rngs
 from minispire.engine.state import CombatState, Enemy, Player
 
 
@@ -15,7 +17,7 @@ def data():
 
 @pytest.fixture
 def rng():
-    return np.random.default_rng(0)
+    return Rngs.from_seed(0)
 
 
 @pytest.fixture
@@ -68,6 +70,11 @@ def make_state(make_enemy):
         return CombatState(player=p, enemies=foes)
 
     return _make
+
+
+def fight(data, encounter: str, rngs: Rngs, hp: int = 80, max_hp: int = 80) -> CombatState:
+    """A fresh fight of `encounter`, its lineup rolled from `rngs.setup` as `new_run` would."""
+    return new_combat(data, roll_lineup(data, encounter, rngs.setup), hp, max_hp, rngs)
 
 
 def idx(s: CombatState, card: str) -> int:
