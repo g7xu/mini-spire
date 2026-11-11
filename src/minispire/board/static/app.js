@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id);
 const api = async (path, body) => {
   const res = await fetch(path, body ? { method: "POST", body: JSON.stringify(body) } : undefined);
   if (res.status === 401) {
-    location.href = "/login";
+    // A framed board sends the whole page to the login, not just its own frame.
+    (EMBED ? window.top : window).location.href = "/login";
     throw new Error("signed out");
   }
   const json = await res.json();
@@ -15,8 +16,8 @@ const api = async (path, body) => {
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-// Embedded in the versus page (/?embed=1&side=left&control=human): stage only, one live game,
-// driven by messages from the parent page; see versus.js.
+// Embedded in the page (/board?embed=1&side=left&control=human): stage only, one live game,
+// driven by messages from the parent page; see shell.js.
 const PARAMS = new URLSearchParams(location.search);
 const EMBED = PARAMS.get("embed") ? { side: PARAMS.get("side") || "left", control: PARAMS.get("control") === "agent" ? "agent" : "human" } : null;
 
@@ -547,21 +548,26 @@ function cardHtml(cid, p, cls = "", attrs = "") {
 function intentHtml(e, p) {
   const m = S.meta.enemies[e.kind].moves[e.intent];
   const it = intentOf(e, p);
-  let main;
-  let n = "";
-  if (m.damage) {
-    main = ART.ICONS.attack(it.total);
-    n = `${perHit(m, e, p)}${m.hits > 1 ? `x${m.hits}` : ""}`;
-  } else main = ART.ICONS[it.kind] || ART.ICONS.buff;
-  const extras = [];
-  const push = (k) => k !== it.kind && !extras.includes(k) && extras.push(k);
+  // One icon per effect, each beside its own amount. Debuffs, added cards and summons carry no
+  // number: their amounts are turns or card counts, which read wrongly next to damage and block.
+  const amount = {
+    attack: m.damage ? `${perHit(m, e, p)}${m.hits > 1 ? `x${m.hits}` : ""}` : "",
+    defend: m.block ? `${m.block}` : "",
+    buff: m.strength ? `+${m.strength}` : "",
+  };
+  const kinds = [];
+  const push = (k) => !kinds.includes(k) && kinds.push(k);
+  push(m.damage ? "attack" : ART.ICONS[it.kind] ? it.kind : "buff");
   if (m.block) push("defend");
   if (m.strength) push("buff");
   if (m.vulnerable || m.weak || m.frail || m.constrict || m.tangled || m.shrink) push("debuff");
   if (Object.keys(m.add_cards || {}).length) push("status");
   if (m.summon) push("summon");
-  const more = extras.length ? `<span class="extra">${extras.map((k) => ART.ICONS[k]).join("")}</span>` : "";
-  return `<div class="intent ${it.kind}" ${tip(it.name, `Intends to ${it.words}.`)}>${main}${n ? `<span class="n">${n}</span>` : ""}${more}</div>`;
+  const parts = kinds.map((k) => {
+    const icon = k === "attack" ? ART.ICONS.attack(it.total) : ART.ICONS[k];
+    return `<span class="part">${icon}${amount[k] ? `<span class="n">${amount[k]}</span>` : ""}</span>`;
+  });
+  return `<div class="intent ${it.kind}" ${tip(it.name, `Intends to ${it.words}.`)}>${parts.join("")}</div>`;
 }
 
 function vitalsHtml(c, key) {
@@ -1424,6 +1430,7 @@ async function live(actions, auto, rate = 1) {
   if (S.busy) return;
   S.busy = true;
   const run = S.live;
+  let failed = null;
   try {
     const before = current();
     const res = await api("/api/live", { seed: run.seed, agent: run.agent, actions, auto });
@@ -1450,16 +1457,21 @@ async function live(actions, auto, rate = 1) {
       await transition(prev, r);
       prev = r;
     }
+  } catch (err) {
+    failed = err.message || String(err);
+    throw err;
   } finally {
     S.busy = false;
-    if (EMBED) report();
+    if (EMBED) report(failed);
   }
 }
 
 // ---------- embedded in the versus page ----------
 
-function report() {
-  parent.postMessage({ evt: "records", side: EMBED.side, records: S.history, busy: S.busy }, location.origin);
+// `error` is the message of the request that just failed, if one did. The page stops driving
+// this board until the user retries, so a failing server is not asked again in a loop.
+function report(error = null) {
+  parent.postMessage({ evt: "records", side: EMBED.side, records: S.history, busy: S.busy, error }, location.origin);
 }
 
 async function onCommand(m) {
@@ -1715,7 +1727,8 @@ async function main() {
     document.body.classList.add("embed", `control-${EMBED.control}`);
     S.mode = "play";
     window.addEventListener("message", (e) => {
-      if (e.origin === location.origin && e.source === parent && e.data && e.data.cmd) onCommand(e.data);
+      // A failed request has already reached the page through report().
+      if (e.origin === location.origin && e.source === parent && e.data && e.data.cmd) onCommand(e.data).catch(console.warn);
     });
     parent.postMessage({ evt: "ready", side: EMBED.side }, location.origin);
     return;

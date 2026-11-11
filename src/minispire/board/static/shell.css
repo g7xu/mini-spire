@@ -55,6 +55,8 @@ body.shell { margin: 0; background: var(--paper); color: var(--ink); min-height:
 .side-label b { font: 600 17px var(--font-card); }
 .side-label span { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .side iframe { display: block; width: 100%; aspect-ratio: 3 / 2; border: 0; border-radius: 6px; background: var(--night); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.side-label .retry { font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
+.side.failed .side-label span { color: #b3261e; }
 .side.acting iframe { outline: 2px solid var(--pick); outline-offset: 3px; }
 
 .seeds h3, .fight h3 { margin: 0 0 6px; font: 600 16px var(--font-card); }

@@ -113,7 +113,7 @@ class RunState:
     encounters: tuple[str, ...]
     combat: CombatState
     # Every fight's enemies, rolled up front in `new_run` so play never changes them.
-    lineups: tuple[tuple[SlotRoll, ...], ...] = ()
+    lineups: tuple[tuple[SlotRoll, ...], ...]
     fight_index: int = 0
     hp_at_fight_start: int = 0
     results: tuple[FightResult, ...] = ()

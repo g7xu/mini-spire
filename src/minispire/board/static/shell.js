@@ -20,10 +20,11 @@ const FRAMES = new Map(); // side id -> Side, to route messages from the frames
 
 class Side {
   constructor(match, id, host) {
-    Object.assign(this, { match, id, control: "agent", agent: "greedy", h: [], pending: false, ready: null });
+    Object.assign(this, { match, id, control: "agent", agent: "greedy", h: [], pending: false, ready: null, error: null });
     this.wrap = document.createElement("div");
     this.wrap.className = "side";
-    this.wrap.innerHTML = `<div class="side-label"><b></b><span></span></div>`;
+    this.wrap.innerHTML = `<div class="side-label"><b></b><span></span><button class="retry" hidden>Retry</button></div>`;
+    this.wrap.querySelector(".retry").addEventListener("click", () => match.retry(this));
     this.frame = document.createElement("iframe");
     this.frame.title = "Board";
     this.wrap.appendChild(this.frame);
@@ -50,6 +51,7 @@ class Side {
   load() {
     this.h = [];
     this.pending = false;
+    this.error = null;
     return new Promise((resolve) => {
       this.ready = resolve;
       this.frame.src = `/board?embed=1&side=${this.id}&control=${this.control}&t=${Date.now()}`;
@@ -74,6 +76,8 @@ window.addEventListener("message", (e) => {
   } else if (e.data.evt === "records") {
     side.h = e.data.records;
     side.pending = false;
+    side.error = e.data.error || null;
+    if (side.error) side.match.setAuto(false);
     side.match.draw();
     side.match.sync();
   }
@@ -96,6 +100,7 @@ class Match {
   }
 
   async start(seed, setup, advise = false) {
+    this.args = [seed, setup, advise];
     this.started = false;
     this.setAuto(false);
     setup.forEach((c, i) => Object.assign(this.sides[i], c));
@@ -110,11 +115,12 @@ class Match {
 
   // With a human in the match, every agent board plays each turn once the human has ended it,
   // and waits at the next fight if it gets there first. Without one, Auto keeps stepping.
+  // A board whose last request failed is left alone until retry().
   sync() {
     if (!this.started || this.sides.some((s) => !s.last)) return;
     const human = this.sides.find((s) => s.control === "human");
     if (human) {
-      for (const s of this.sides) if (s !== human && before(s.key, human.key)) s.ask("turn");
+      for (const s of this.sides) if (s !== human && !s.error && before(s.key, human.key)) s.ask("turn");
       return;
     }
     if (this.auto && this.sides.every((s) => !s.pending)) {
@@ -129,6 +135,15 @@ class Match {
     if (!live.length) return;
     const min = live.map((s) => s.key).reduce((a, b) => (before(b, a) ? b : a));
     for (const s of live) if (!before(min, s.key)) s.ask("turn");
+  }
+  // Pick up after a failed request: a board that never loaded its run starts over, an agent
+  // board plays the turn it owes, and a human's board just takes input again.
+  retry(side) {
+    if (!side.last) return this.start(...this.args);
+    side.error = null;
+    this.draw();
+    if (this.sides.some((s) => s.control === "human")) this.sync();
+    else if (side.control === "agent") this.nextTurn();
   }
   setAuto(on) {
     this.auto = on;
@@ -145,6 +160,8 @@ class Match {
     for (const s of this.sides) {
       s.wrap.querySelector("b").textContent = s.label;
       s.wrap.querySelector(".side-label span").textContent = status(s);
+      s.wrap.querySelector(".retry").hidden = !s.error;
+      s.wrap.classList.toggle("failed", !!s.error);
       s.wrap.classList.toggle("acting", s.pending);
     }
     const ready = this.sides.every((s) => s.last);
@@ -173,6 +190,7 @@ const isNum = (v) => v !== null && v !== undefined;
 
 function status(side) {
   const r = side.last;
+  if (side.error) return `request failed: ${side.error}`;
   if (!r) return "loading…";
   const p = r.state.player;
   if (r.done) return r.won ? `cleared with ${Math.max(p.hp, 0)} HP` : `died in fight ${r.fight + 1}`;
