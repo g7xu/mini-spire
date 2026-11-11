@@ -267,7 +267,9 @@ def handle(board: Board, method: str, target: str, cookie: str, body: bytes) -> 
 
 
 def _get(board: Board, path: str, q: dict[str, str], authed: bool) -> Response:
-    if path in ("/", "/versus"):
+    if path == "/":
+        return _static("home.html")
+    if path in ("/play", "/versus"):
         return _static("index.html")
     if path == "/board":
         return _static("board.html")

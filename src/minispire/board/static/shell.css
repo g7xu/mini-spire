@@ -22,11 +22,11 @@
 button, select, input { font: inherit; }
 :focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
 body.shell { margin: 0; background: var(--bg); color: var(--ink); min-height: 100vh; font: 14px/1.45 var(--font-ui); color-scheme: dark; }
-.top { display: flex; align-items: baseline; gap: 28px; padding: 12px 24px 0; }
-.top h1 { margin: 0; font: 600 22px var(--font-card); }
+.top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 28px; padding: 12px 24px 0; }
+.top h1 { margin: 0; font: 600 22px var(--font-card); white-space: nowrap; }
 .top h1 a { color: #f6ecd4; text-decoration: none; }
 .modes { display: flex; gap: 22px; }
-.modes a { padding: 4px 0 8px; color: var(--ink-2); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; }
+.modes a { padding: 4px 0 8px; white-space: nowrap; color: var(--ink-2); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; }
 .modes a:hover { color: var(--ink); }
 .modes a.active { color: #f6ecd4; border-bottom-color: var(--pick); }
 .top .sign-out { margin-left: auto; color: var(--ink-2); font-size: 13px; }
@@ -50,7 +50,10 @@ body.shell { margin: 0; background: var(--bg); color: var(--ink); min-height: 10
 
 /* One board fills the height of the window with a narrow column beside it; two boards share
    the width and their comparison goes below. */
-.solo { display: grid; grid-template-columns: minmax(0, calc((100vh - 150px) * 1.5)) minmax(300px, 400px); gap: 20px; align-items: start; justify-content: center; }
+.solo { display: grid; grid-template-columns: minmax(0, calc((100vh - 170px) * 1.5)) minmax(300px, 400px); gap: 20px; align-items: start; justify-content: center; padding-top: 16px; }
+.main { min-width: 0; }
+.controls.transport { justify-content: center; padding: 12px 0 0; }
+.controls.setup { padding: 0; }
 @media (max-width: 1000px) { .solo { grid-template-columns: 1fr; } }
 .panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .boards.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

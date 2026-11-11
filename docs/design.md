@@ -186,7 +186,8 @@ costs a replay of the run so far, which is milliseconds for a run of under 200 d
 
 | Route | Returns |
 |---|---|
-| `GET /`, `/versus` | the page (`static/index.html`); `/versus` opens its Versus tab |
+| `GET /` | the landing page (`static/home.html`) |
+| `GET /play`, `/versus` | the game page (`static/index.html`); `/versus` opens its Versus tab |
 | `GET /board` | one board (`static/board.html`), embedded by the page or on its own |
 | `GET /api/meta` | card and enemy specs for rendering, agent names, fight count, whether login is on |
 | `GET /api/replays?agent=&start=&count=` | `seed`, `cleared`, `final_hp` for `count` seeds (at most 100) from `start`, each run played now |

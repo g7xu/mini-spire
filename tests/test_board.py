@@ -50,8 +50,12 @@ def call(server, method, path, body=None, cookie=None):
 
 
 def test_index_page_and_static(server):
-    res, body = request(server, "GET", "/")
+    res, body = request(server, "GET", "/play")
     assert res.status == 200 and b"Mini-Spire board" in body
+    res, body = request(server, "GET", "/")
+    assert res.status == 200 and b"home.js" in body and b'href="/play#versus"' in body
+    for name in ("home.js", "home.css"):
+        assert request(server, "GET", f"/static/{name}")[0].status == 200
     assert request(server, "GET", "/static/../server.py")[0].status == 404
 
 
@@ -147,7 +151,7 @@ def test_live_auto_plays_one_turn(server):
 
 
 def test_page_and_its_framed_board(server):
-    res, body = request(server, "GET", "/")
+    res, body = request(server, "GET", "/play")
     assert res.status == 200 and b'data-mode="versus"' in body and b"shell.js" in body
     assert request(server, "GET", "/versus")[1] == body
     res, body = request(server, "GET", "/board?embed=1&side=left&control=human")
