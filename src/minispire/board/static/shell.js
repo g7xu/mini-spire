@@ -351,6 +351,13 @@ function fightsHtml(sides, rows) {
 
 const options = (agents, selected = "greedy") => agents.map((a) => `<option value="${esc(a)}" ${a === selected ? "selected" : ""}>${esc(a)}</option>`).join("");
 const seedOf = (m) => Math.max(0, parseInt(m.q(".seed").value || "0", 10) || 0);
+// "Random seed": write a fresh seed into the seed box, so it can be read off or replayed, then start.
+const RANDOM_SEEDS = 1_000_000;
+const onRandom = (m, go) =>
+  m.q(".random").addEventListener("click", () => {
+    m.q(".seed").value = String(Math.floor(Math.random() * RANDOM_SEEDS));
+    go();
+  });
 
 const MODES = {
   watch: {
@@ -360,6 +367,7 @@ const MODES = {
       const go = () => m.start(seedOf(m), [{ control: "agent", agent: m.q(".agent").value }]);
       m.go = go;
       m.q(".go").addEventListener("click", go);
+      onRandom(m, () => (go(), markSeed(m)));
       m.q(".agent").addEventListener("change", () => (loadSeeds(m), go()));
       m.q(".restart").addEventListener("click", go);
       m.q(".back").addEventListener("click", () => (m.setAuto(false), m.sides[0].ask("back")));
@@ -392,6 +400,7 @@ const MODES = {
       // Your game asks this agent for its pick at every decision, for the comparison.
       const go = () => m.start(seedOf(m), [{ control: "human", agent: m.q(".agent").value }], m.q(".advise").checked);
       m.q(".go").addEventListener("click", go);
+      onRandom(m, go);
       m.q(".agent").addEventListener("change", go);
       m.q(".advise").addEventListener("change", (e) => m.started && m.sides[0].send({ cmd: "advise", on: e.target.checked }));
       go();
@@ -412,6 +421,7 @@ const MODES = {
         m.start(seedOf(m), [{ control: human ? "human" : "agent", agent: human ? right : left }, { control: "agent", agent: right }], human && m.q(".advise").checked);
       };
       m.q(".go").addEventListener("click", go);
+      onRandom(m, go);
       m.q(".advise").addEventListener("change", (e) => m.started && m.sides[0].control === "human" && m.sides[0].send({ cmd: "advise", on: e.target.checked }));
       m.q(".turn").addEventListener("click", () => (m.setAuto(false), m.nextTurn()));
       m.q(".auto").addEventListener("click", () => m.setAuto(!m.auto));

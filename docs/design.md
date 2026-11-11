@@ -223,7 +223,9 @@ boards, so switching away and back keeps your place: **Watch an agent** (one age
 seed, stepped a card or a turn at a time, undo one decision, Auto with a speed; the evaluation
 seeds are listed with that agent's result), **Play** (your own run, compared with what a chosen
 agent would have done) and **Versus** (`/versus` opens it: you or an agent against an agent on the
-same seed, side by side). Every board is the board page in embed mode
+same seed, side by side). Each tab's 🎲 Random seed button writes a seed from 0 to 999,999 into
+its seed box, so the run can be read off and replayed, and starts it. Every board is the board
+page in embed mode
 (`/board?embed=1&side=…&control=human|agent`) in an iframe: the page drives it with `postMessage`
 commands (`new`, `step`, `turn`, `back`, `rate`, `advise`) and it reports its full record history
 after every move. With you in a match, an agent board plays each turn once you have ended the same
