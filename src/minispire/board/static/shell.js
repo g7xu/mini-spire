@@ -440,8 +440,10 @@ function markSeed(m) {
 }
 
 const matches = {};
+let shown = null;
 function show(mode) {
   if (!MODES[mode]) mode = "watch";
+  shown = mode;
   for (const [name, m] of Object.entries(matches)) if (name !== mode) m.setAuto(false);
   document.querySelectorAll(".mode").forEach((s) => (s.hidden = s.dataset.mode !== mode));
   document.querySelectorAll("[data-tab]").forEach((a) => a.classList.toggle("active", a.dataset.tab === mode));
@@ -450,6 +452,21 @@ function show(mode) {
     MODES[mode].init(matches[mode]);
   }
 }
+
+// Board keys pressed outside the board's frame go to your board, so you need not click into it
+// first. Keys typed into a field, or Enter and Space on a focused button, stay on the page.
+const BOARD_KEY = /^([0-9]|[aesxAESX]|Enter|Escape)$/;
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (!BOARD_KEY.test(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (t.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName)) return;
+  if (e.key === "Enter" && ["BUTTON", "A", "SUMMARY"].includes(t.tagName)) return;
+  const m = matches[shown];
+  const you = m && m.started && m.sides.find((s) => s.control === "human");
+  if (!you) return;
+  e.preventDefault();
+  you.send({ cmd: "key", key: e.key });
+});
 
 async function main() {
   const res = await fetch("/api/meta");

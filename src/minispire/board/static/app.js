@@ -48,6 +48,16 @@ const S = {
   runKey: "",
   tipEl: null,
   playRun: 0,
+  // Input buffering (play mode): plays you commit wait here and resolve in order against the
+  // newest record; see enqueue() and pump().
+  queue: [],
+  qid: 0,
+  pumping: false,
+  lock: false, // a new run, an agent finishing the fight or an undo: no input until it is done
+  gen: 0, // bumped by a new run, so a queue or request from the old run stops
+  shown: null, // the record whose hand is in the DOM; lags the history during an animation
+  lastPt: null, // last pointer position in stage pixels
+  pile: null, // which pile view is open
 };
 
 // ---------- rules the page needs to narrate (mirrors the engine's numbers) ----------
@@ -155,6 +165,183 @@ const actionForCard = (rec, handIndex) => {
 
 // Whether this board takes moves: live play, not finished, not an agent's board on the versus page.
 const interactive = (rec) => S.mode === "play" && !rec.done && !(EMBED && EMBED.control === "agent");
+
+// ---------- input buffering ----------
+//
+// A committed play becomes an intent {cid, target} (or {end}) for the turn it was made in. It
+// leaves the hand at once and waits in a row mid-stage; pump() resolves the intents one at a time
+// against the newest record. Copies of a card are identical, so an intent plays any copy of its
+// card still in hand. One that is no longer legal (energy short, target dead, card gone, the
+// fight or turn over) is dropped: its card goes back to the hand and nothing is sent. Only what
+// was actually played reaches the action list, so the records and undo never see a dropped play.
+
+const histIdx = (rec) => S.history.indexOf(rec);
+const cardCost = (cid, p) => {
+  const c = S.meta.cards[cid];
+  return c.unplayable ? Infinity : c.cost + (p.tangled > 0 && c.type === "attack" ? 1 : 0);
+};
+// Intents of this record's turn that this record does not show as played yet.
+const pendingFor = (rec) => {
+  const k = histIdx(rec);
+  return S.queue.filter((q) => q.fight === rec.fight && q.turn === rec.turn && (q.at === null || k <= q.at));
+};
+const spareEnergy = (rec) =>
+  rec.state.player.energy -
+  pendingFor(rec)
+    .filter((q) => !q.end)
+    .reduce((t, q) => t + q.cost, 0);
+const endQueued = () => S.queue.some((q) => q.end);
+
+// Whether the hand takes input now. Plays may be picked up while earlier ones are still resolving,
+// as long as the hand on screen belongs to the newest record's turn and no end of turn is queued.
+const acceptsInput = () => {
+  const rec = current();
+  const shown = S.shown;
+  return !!rec && !!S.live && interactive(rec) && !S.lock && !endQueued() && !!shown && shown.fight === rec.fight && shown.turn === rec.turn;
+};
+
+// Hand index -> intent, for the cards of `rec`'s hand that are queued rather than in the fan.
+function queuedSlots(rec) {
+  const k = histIdx(rec);
+  const hand = rec.state.player.hand;
+  const out = new Map();
+  const pend = pendingFor(rec).filter((q) => !q.end);
+  const take = (q, j) => j >= 0 && hand[j] === q.cid && !out.has(j) && (out.set(j, q), true);
+  const placed = new Set();
+  // The one being played sits where the server played it; the rest keep the card you picked
+  // while that hand is still drawn, then any copy.
+  for (const q of pend) if (q.at === k && take(q, q.j)) placed.add(q);
+  for (const q of pend) if (!placed.has(q) && q.base === k && take(q, q.hint)) placed.add(q);
+  for (const q of pend) {
+    if (placed.has(q)) continue;
+    for (let j = hand.length - 1; j >= 0; j--) if (take(q, j)) break;
+  }
+  return out;
+}
+
+function drawEnergy(v) {
+  const orb = $("energy");
+  orb.innerHTML = `<span>${v}/${S.meta.player.energy}</span>`;
+  orb.classList.toggle("empty", v <= 0);
+}
+
+// Mark queued and playable cards in the drawn hand against the energy left after the queue.
+function refreshHand() {
+  const rec = S.shown;
+  if (!rec) return;
+  const p = rec.state.player;
+  const slots = queuedSlots(rec);
+  const order = pendingFor(rec).filter((q) => !q.end);
+  const spare = spareEnergy(rec);
+  const ok = acceptsInput();
+  let any = false;
+  for (const el of $("hand").children) {
+    const i = parseInt(el.dataset.i, 10);
+    const q = slots.get(i);
+    el.classList.toggle("queued", !!q);
+    el.dataset.q = q ? order.indexOf(q) : "";
+    const cost = cardCost(el.dataset.cid, p);
+    const playable = ok && !q && !el.classList.contains("ghost") && actionForCard(rec, i) >= 0 && cost <= spare;
+    any = any || playable;
+    el.classList.toggle("playable", playable);
+    const c = el.querySelector(".cost");
+    if (c) c.classList.toggle("short", !q && cost > spare);
+  }
+  drawEnergy(spare);
+  if (S.mode === "play") {
+    const endBtn = $("end-turn");
+    endBtn.disabled = !ok;
+    endBtn.classList.toggle("nudge", ok && !any);
+  }
+  layoutHand();
+}
+
+function enqueue(intent) {
+  const rec = S.shown;
+  const p = rec.state.player;
+  S.queue.push({ id: ++S.qid, ...intent, cost: intent.end ? 0 : cardCost(intent.cid, p), base: histIdx(rec), fight: rec.fight, turn: rec.turn, at: null, j: null });
+  FX.state.rate = queueRate();
+  refreshHand();
+  pump();
+}
+
+// Plays queued behind the current one speed its animation up a little, as the game does.
+const queueRate = () => 1 + 0.35 * Math.min(Math.max(S.queue.length - 1, 0), 2);
+
+// The legal-action index this intent plays in `rec`, or -1 if it has become illegal. Any copy of
+// the card will do; the one already shown waiting in the queue (`prefer`) goes first.
+function resolve(q, rec, prefer = -1) {
+  if (!rec || rec.done || rec.fight !== q.fight || rec.turn !== q.turn) return -1;
+  if (q.end) return rec.actions.findIndex((a) => a.end);
+  const hand = rec.state.player.hand;
+  if (hand[prefer] === q.cid && actionAt(rec, prefer, q.target) >= 0) return actionAt(rec, prefer, q.target);
+  for (let j = 0; j < hand.length; j++) {
+    if (hand[j] !== q.cid) continue;
+    const ai = actionAt(rec, j, q.target);
+    if (ai >= 0) return ai;
+  }
+  return -1;
+}
+
+// Send the queued intents one at a time; each waits for the previous play's record and animation.
+async function pump() {
+  if (S.pumping) return;
+  S.pumping = true;
+  const gen = S.gen;
+  try {
+    while (gen === S.gen && S.queue.length) {
+      while (S.busy && gen === S.gen) await new Promise((r) => setTimeout(r, 30));
+      if (gen !== S.gen) break;
+      const q = S.queue[0];
+      const rec = current();
+      const drawn = S.shown === rec ? [...queuedSlots(rec)].find(([, x]) => x === q) : null;
+      const ai = resolve(q, rec, drawn ? drawn[0] : -1);
+      if (ai < 0) {
+        S.queue.shift();
+        refreshHand();
+        continue;
+      }
+      q.at = S.history.length - 1;
+      q.j = q.end ? null : rec.actions[ai].hand_index;
+      S.userPlayed = true;
+      try {
+        await live(S.live.actions.concat([ai]), undefined, queueRate());
+      } catch (err) {
+        // The server refused the play: forget the queue and redraw the newest record.
+        console.warn(err);
+        S.queue = [];
+        render();
+        return;
+      } finally {
+        if (S.queue[0] === q) S.queue.shift();
+      }
+      refreshHand();
+    }
+  } finally {
+    S.pumping = false;
+    if (gen === S.gen && S.shown) refreshHand();
+  }
+}
+
+const waitIdle = async () => {
+  while (S.busy || S.pumping) await new Promise((r) => setTimeout(r, 30));
+};
+
+// A play from the action list or the agent's pick: a legal-action index on the newest record.
+function playIndex(ai) {
+  const rec = current();
+  if (!acceptsInput() || S.shown !== rec || ai === null || ai === undefined || !rec.actions[ai]) return;
+  cancelHeld();
+  const a = rec.actions[ai];
+  if (a.end) enqueue({ end: true });
+  else enqueue({ cid: rec.state.player.hand[a.hand_index], target: a.target, hint: a.hand_index });
+}
+
+function endTurnNow() {
+  if (!acceptsInput()) return;
+  cancelHeld();
+  enqueue({ end: true });
+}
 
 const highlightIndex = (rec) => (S.mode === "replay" ? rec.chosen : S.advise ? rec.suggestion : null);
 
@@ -495,11 +682,15 @@ function renderStage(rec, opt = {}) {
   $("exhaust").hidden = p.exhaust.length === 0;
 
   renderHand(rec, opt.hand || {});
+  if (S.pile && pileOpen()) showPile(S.pile);
 
   const endBtn = $("end-turn");
-  endBtn.disabled = !live;
   endBtn.classList.toggle("pick", !!(hlAction && hlAction.end));
-  endBtn.classList.toggle("nudge", live && rec.actions.every((a) => a.end));
+  if (!live || opt.hand?.hidden) {
+    // With a hand drawn on a board you play, refreshHand() has set these from the queue.
+    endBtn.disabled = !live || !acceptsInput();
+    endBtn.classList.remove("nudge");
+  }
 
   const banner = $("banner");
   if (rec.done && opt.banner !== false) {
@@ -572,6 +763,8 @@ function renderBoard(rec) {
 function renderHand(rec, opt = {}) {
   const p = rec.state.player;
   const hand = $("hand");
+  const held = S.held; // a card in your hand stays picked up across a redraw of the hand
+  S.shown = rec;
   S.hover = null;
   S.held = null;
   clearAim();
@@ -581,21 +774,22 @@ function renderHand(rec, opt = {}) {
   }
   const hl = highlightIndex(rec);
   const hlAction = hl !== null && hl !== undefined ? rec.actions[hl] : null;
-  const live = interactive(rec);
   hand.innerHTML = p.hand
     .map((cid, i) => {
-      const playable = live && actionForCard(rec, i) >= 0;
       const pick = hlAction && !hlAction.end && hlAction.hand_index === i;
-      return cardHtml(cid, p, [playable ? "playable" : "", pick ? "pick" : ""].join(" "), `data-i="${i}"`);
+      return cardHtml(cid, p, pick ? "pick" : "", `data-i="${i}"`);
     })
     .join("");
-  layoutHand();
+  refreshHand();
+  const regrabbed = held ? regrab(held) : null;
   if (!FX.enabled()) return;
   // Cards that were already in hand slide from where they were; new ones come off the draw pile.
   const pool = (opt.from || []).map((x) => ({ ...x }));
   const fresh = [];
   [...hand.children].forEach((el, i) => {
-    const m = pool.find((x) => !x.used && x.cid === p.hand[i]);
+    if (el === regrabbed) return;
+    const queued = el.classList.contains("queued");
+    const m = pool.find((x) => !x.used && x.cid === p.hand[i] && x.queued === queued) || pool.find((x) => !x.used && x.cid === p.hand[i]);
     if (m) {
       m.used = true;
       startAt(el, m.transform, 0, 220);
@@ -616,7 +810,21 @@ function startAt(el, transform, delay, dur) {
 }
 
 const handPositions = () =>
-  [...$("hand").children].filter((el) => !el.classList.contains("ghost")).map((el) => ({ cid: el.dataset.cid, transform: getComputedStyle(el).transform }));
+  [...$("hand").children]
+    .filter((el) => !el.classList.contains("ghost"))
+    .map((el) => ({ cid: el.dataset.cid, queued: el.classList.contains("queued"), transform: getComputedStyle(el).transform }));
+
+// Pick the held card back up in a freshly drawn hand: any unqueued playable copy of it will do.
+function regrab(held) {
+  const el = [...$("hand").children].find((c) => c.dataset.cid === held.el.dataset.cid && c.classList.contains("playable"));
+  if (!el) return null;
+  const rec = S.shown;
+  const i = parseInt(el.dataset.i, 10);
+  S.held = { ...held, el, i, targeted: canTarget(rec, i), target: undefined, homeX: slotOf(el).x };
+  el.classList.add("held");
+  moveHeld(S.lastPt || { x: held.x0, y: held.y0 });
+  return el;
+}
 
 function setCard(el, x, y, r, k) {
   el.style.setProperty("--x", `${x}px`);
@@ -631,16 +839,23 @@ function slot(i, n) {
   const k = i - (n - 1) / 2;
   return { x: 480 + k * spread, y: HAND_Y + k * k * 2.6, r: k * 3.2 };
 }
+// The cards in the fan, in order: the hand minus the plays waiting in the queue.
+const fanCards = () => [...$("hand").children].filter((el) => !el.classList.contains("queued"));
+const slotOf = (el) => {
+  const fan = fanCards();
+  return slot(Math.max(fan.indexOf(el), 0), fan.length);
+};
 function layoutHand() {
-  const cards = [...$("hand").children];
-  const n = cards.length;
-  cards.forEach((el, i) => {
+  const fan = fanCards();
+  const n = fan.length;
+  const hover = S.held ? -1 : fan.findIndex((el) => parseInt(el.dataset.i, 10) === S.hover);
+  fan.forEach((el, i) => {
+    el.style.zIndex = "";
     if (el.classList.contains("held")) return;
     let { x, y, r } = slot(i, n);
     let k = 1;
-    const hover = S.held ? null : S.hover;
     el.classList.toggle("hover", hover === i);
-    if (hover !== null) {
+    if (hover >= 0) {
       if (i === hover) {
         y = HAND_Y - 96;
         r = 0;
@@ -649,6 +864,14 @@ function layoutHand() {
     }
     setCard(el, x, y, r, k);
   });
+  // Queued plays wait mid-stage, the next one in front, the later ones fanned out behind it.
+  for (const el of $("hand").children) {
+    if (!el.classList.contains("queued")) continue;
+    const q = parseInt(el.dataset.q, 10) || 0;
+    el.classList.remove("hover", "held", "aiming");
+    el.style.zIndex = String(29 - q);
+    setCard(el, 480 - q * 58, 300 + q * 6, -q * 4, 0.8 - q * 0.04);
+  }
 }
 
 // ---------- aiming ----------
@@ -706,9 +929,9 @@ function enemyAt(rec, i, pt) {
 }
 
 function pickUp(el, pt, how) {
-  const rec = current();
+  const rec = S.shown;
   const i = parseInt(el.dataset.i, 10);
-  const home = slot(i, $("hand").children.length);
+  const home = slotOf(el);
   S.hover = null;
   S.held = { el, i, how, x0: pt.x, y0: pt.y, targeted: canTarget(rec, i), target: null, homeX: home.x };
   el.classList.add("held");
@@ -721,7 +944,7 @@ function pickUp(el, pt, how) {
 function moveHeld(pt) {
   const h = S.held;
   if (!h) return;
-  const rec = current();
+  const rec = S.shown;
   if (h.targeted) {
     setCard(h.el, h.homeX, HAND_Y - 120, 0, 1.12);
     const t = enemyAt(rec, h.i, pt);
@@ -742,18 +965,18 @@ function moveHeld(pt) {
 function release(pt) {
   const h = S.held;
   if (!h) return;
-  const rec = current();
+  const rec = S.shown;
   let ai = -1;
   if (h.targeted) {
     const t = pt ? enemyAt(rec, h.i, pt) : h.target;
-    if (t !== null) ai = actionAt(rec, h.i, t);
+    if (t !== null && t !== undefined) ai = actionAt(rec, h.i, t);
   } else if (!pt || pt.y < PLAY_LINE) ai = actionAt(rec, h.i, null);
-  if (ai < 0) return cancelHeld();
+  if (ai < 0 || !acceptsInput()) return cancelHeld();
   clearAim();
-  h.el.classList.remove("aiming");
+  h.el.classList.remove("aiming", "held");
   S.held = null;
-  S.userPlayed = true;
-  playAction(ai);
+  // The card joins the queue now; it is sent once the plays before it have resolved.
+  enqueue({ cid: rec.state.player.hand[h.i], target: rec.actions[ai].target, hint: h.i });
 }
 
 function cancelHeld() {
@@ -761,7 +984,7 @@ function cancelHeld() {
   if (!h) return;
   h.el.classList.remove("held", "aiming");
   const c = S.meta.cards[h.el.dataset.cid];
-  h.el.querySelector(".desc > div").innerHTML = cardDesc(c, current().state.player);
+  h.el.querySelector(".desc > div").innerHTML = cardDesc(c, (S.shown || current()).state.player);
   S.held = null;
   clearAim();
   layoutHand();
@@ -800,17 +1023,33 @@ const PILES = {
   discard: ["Discard Pile", "Shuffled into the draw pile when the draw pile runs out."],
   exhaust: ["Exhausted", "Gone for the rest of this fight."],
 };
+// The piles of the record on screen, so the list matches the counters beside the hand.
 function showPile(which) {
-  const rec = current();
+  const rec = S.shown || current();
   if (!rec) return;
   const cards = rec.state.player[which];
   const [t, d] = PILES[which];
   const view = $("pile-view");
+  const key = PILE_KEY[which].toUpperCase();
   hideTip();
   view.innerHTML =
     `<h3>${t} (${cards.length})</h3><p>${d}</p>` +
-    `<div class="grid">${cards.map((cid) => `<div class="slot">${cardHtml(cid, null)}</div>`).join("") || "<p>Empty.</p>"}</div><p>Click anywhere to close.</p>`;
+    `<div class="grid">${cards.map((cid) => `<div class="slot">${cardHtml(cid, null)}</div>`).join("") || "<p>Empty.</p>"}</div><p>Click anywhere, ${key} or Esc to close.</p>`;
   view.hidden = false;
+  S.pile = which;
+}
+function closePile() {
+  $("pile-view").hidden = true;
+  S.pile = null;
+}
+const pileOpen = () => !$("pile-view").hidden;
+// A opens the draw pile, S the discard pile, X the exhaust pile; the same key again closes it.
+const PILE_KEY = { draw: "a", discard: "s", exhaust: "x" };
+const KEY_PILE = { a: "draw", s: "discard", x: "exhaust" };
+function togglePile(which) {
+  if (pileOpen() && S.pile === which) return closePile();
+  cancelHeld();
+  showPile(which);
 }
 
 // ---------- transitions ----------
@@ -837,8 +1076,12 @@ async function transition(prev, cur) {
     if (my !== SEQ) throw CANCEL;
   };
   renderBoard(cur);
-  $("end-turn").disabled = true;
-  $("hand").querySelectorAll(".playable").forEach((c) => c.classList.remove("playable"));
+  // Your own board keeps taking input while a play animates (see enqueue); an agent's does not.
+  if (S.mode === "play" && !(EMBED && EMBED.control === "agent")) refreshHand();
+  else {
+    $("end-turn").disabled = true;
+    $("hand").querySelectorAll(".playable").forEach((c) => c.classList.remove("playable"));
+  }
   try {
     const act = takenAction(prev);
     if (!FX.enabled() || !act || prev.done) {
@@ -887,8 +1130,7 @@ async function playCard(prev, cur, act, w) {
     clearAim();
   }
   if (clone) await w(FX.flyCard(clone, 480, 300, { k: 1.15, duration: 200 }));
-  $("energy").innerHTML = `<span>${cp.energy}/${S.meta.player.energy}</span>`;
-  $("energy").classList.toggle("empty", cp.energy === 0);
+  drawEnergy(newFight ? cp.energy : spareEnergy(cur));
 
   if (tEl) {
     FX.lunge(bodyOf(pEl), 46);
@@ -1178,12 +1420,14 @@ async function start() {
 
 // A live game is its seed, its agent and the legal-action indices taken so far. The server keeps
 // nothing: every request sends the whole list and gets back the records after the last move.
-async function live(actions, auto) {
+async function live(actions, auto, rate = 1) {
   if (S.busy) return;
   S.busy = true;
+  const run = S.live;
   try {
     const before = current();
-    const res = await api("/api/live", { seed: S.live.seed, agent: S.live.agent, actions, auto });
+    const res = await api("/api/live", { seed: run.seed, agent: run.agent, actions, auto });
+    if (run !== S.live) return; // a new run started while this one was asked for
     S.live.actions = res.actions;
     const fresh = !actions.length && !auto;
     // With no moves sent, the records start at the opening decision, so they replace the history.
@@ -1200,7 +1444,7 @@ async function live(actions, auto) {
       return;
     }
     // An agent's own board (watch and versus) plays at the page's chosen speed.
-    FX.state.rate = auto === "fight" ? 3 : EMBED && EMBED.control === "agent" ? S.turnRate : 1;
+    FX.state.rate = auto === "fight" ? 3 : EMBED && EMBED.control === "agent" ? S.turnRate : rate;
     let prev = before;
     for (const r of records) {
       await transition(prev, r);
@@ -1220,13 +1464,11 @@ function report() {
 
 async function onCommand(m) {
   if (m.cmd === "new") {
-    interrupt();
     S.mode = "play";
     S.advise = !!m.advise;
-    S.live = { seed: m.seed, agent: m.agent, actions: [] };
-    S.history = [];
-    S.target = 0;
-    await live([]);
+    await startRun(m.seed, m.agent);
+  } else if (m.cmd === "key") {
+    onKey({ key: m.key, target: document.body, preventDefault() {} });
   } else if (m.cmd === "turn" || m.cmd === "step") {
     // "turn": the agent plays until it ends its turn; "step": one decision.
     while (S.busy) await new Promise((r) => setTimeout(r, 80));
@@ -1236,7 +1478,11 @@ async function onCommand(m) {
     else await live(S.live.actions.concat([rec.suggestion]));
   } else if (m.cmd === "back") {
     // Undo the last decision: the earlier records are already here, so nothing is fetched.
-    while (S.busy) await new Promise((r) => setTimeout(r, 80));
+    // Queued plays resolve first, so what is undone is the last play actually made.
+    S.lock = true;
+    cancelHeld();
+    await waitIdle();
+    S.lock = false;
     if (S.history.length > 1) {
       S.history.pop();
       S.live.actions.pop();
@@ -1252,23 +1498,39 @@ async function onCommand(m) {
   }
 }
 
-async function newRun() {
-  const seed = Math.max(0, parseInt($("play-seed").value || "0", 10) || 0);
-  S.live = { seed, agent: $("play-agent").value, actions: [] };
-  S.history = [];
-  S.target = 0;
-  await live([]);
+// A new run drops whatever is queued from the old one and waits for its request to settle.
+async function startRun(seed, agent) {
+  S.gen++;
+  S.queue = [];
+  S.lock = true;
+  cancelHeld();
+  interrupt();
+  try {
+    await waitIdle();
+    S.live = { seed, agent, actions: [] };
+    S.history = [];
+    S.shown = null;
+    S.target = 0;
+    await live([]);
+  } finally {
+    S.lock = false;
+    if (S.shown) refreshHand();
+  }
 }
 
-async function playAction(i) {
-  const rec = current();
-  if (!S.live || !rec || rec.done || i === null || i === undefined || S.busy) return;
-  await live(S.live.actions.concat([i]));
-}
+const newRun = () => startRun(Math.max(0, parseInt($("play-seed").value || "0", 10) || 0), $("play-agent").value);
 
 async function agentFinishesFight() {
-  if (!S.live || !current() || current().done) return;
-  await live(S.live.actions, "fight");
+  if (!acceptsInput()) return;
+  S.lock = true;
+  cancelHeld();
+  try {
+    await waitIdle();
+    if (current() && !current().done) await live(S.live.actions, "fight");
+  } finally {
+    S.lock = false;
+    if (S.shown) refreshHand();
+  }
 }
 
 // ---------- wiring ----------
@@ -1291,17 +1553,13 @@ function fitStage() {
   wrap.style.height = `${Math.round(640 * s)}px`;
 }
 
-const canAct = () => !S.busy && current() && interactive(current());
-
 function wireStage() {
   const stage = $("stage");
   const pt = (e) => FX.toStage(e.clientX, e.clientY);
 
   stage.addEventListener("pointerdown", (e) => {
-    if (!$("pile-view").hidden) {
-      $("pile-view").hidden = true;
-      return;
-    }
+    S.lastPt = pt(e);
+    if (pileOpen()) return closePile();
     const h = S.held;
     if (h && h.how === "click") {
       // A picked-up card resolves on the next click: on a target (or above the hand) it is played.
@@ -1315,7 +1573,7 @@ function wireStage() {
     }
     if (e.button !== 0) return;
     const card = e.target.closest("#hand .card.playable");
-    if (card && canAct()) {
+    if (card && acceptsInput()) {
       e.preventDefault();
       pickUp(card, pt(e), "drag");
       return;
@@ -1324,6 +1582,7 @@ function wireStage() {
     if (tile && S.mode === "play") S.target = parseInt(tile.dataset.i, 10);
   });
   document.addEventListener("pointermove", (e) => {
+    if (stage.contains(e.target)) S.lastPt = pt(e);
     if (S.held) return moveHeld(pt(e));
     if (!e.target.closest || !stage.contains(e.target)) {
       if (S.hover !== null) {
@@ -1338,7 +1597,7 @@ function wireStage() {
       S.hover = i;
       layoutHand();
     }
-    const t = $("pile-view").hidden ? e.target.closest("[data-tt], #hand .card") : null;
+    const t = pileOpen() ? null : e.target.closest("[data-tt], #hand .card");
     if (t !== S.tipEl) t ? showTip(t) : hideTip();
   });
   document.addEventListener("pointerup", (e) => {
@@ -1355,43 +1614,57 @@ function wireStage() {
   $("draw").addEventListener("click", () => showPile("draw"));
   $("discard").addEventListener("click", () => showPile("discard"));
   $("exhaust").addEventListener("click", () => showPile("exhaust"));
-  $("end-turn").addEventListener("click", () => {
-    const rec = current();
-    if (!canAct()) return;
-    cancelHeld();
-    const ai = rec.actions.findIndex((a) => a.end);
-    if (ai >= 0) playAction(ai);
-  });
+  $("end-turn").addEventListener("click", endTurnNow);
 }
 
-// Play-mode keys: 1-9 and 0 pick up a card, Enter plays it on the chosen target, E ends the turn.
+// The first living enemy this card can hit, preferring the one last clicked.
+const defaultTarget = (rec, i) => (actionAt(rec, i, S.target) >= 0 ? S.target : rec.actions.find((a) => a.hand_index === i && a.target !== null).target);
+
+// Play-mode keys: 1-9 and 0 pick up the n-th card of the fan, Enter plays it on the chosen
+// target, E ends the turn (after any queued plays), Esc puts the card back.
 function playKey(e) {
-  const rec = current();
-  if (!canAct()) return;
   if (e.key === "Escape") return cancelHeld();
-  if (e.key === "e" || e.key === "E") {
-    cancelHeld();
-    const ai = rec.actions.findIndex((a) => a.end);
-    if (ai >= 0) playAction(ai);
-    return;
-  }
+  if (!acceptsInput()) return;
+  const rec = S.shown;
+  if (e.key === "e" || e.key === "E") return endTurnNow();
   if (e.key === "Enter" && S.held) {
-    if (S.held.targeted && S.held.target === null) S.held.target = rec.state.enemies[S.target] && actionAt(rec, S.held.i, S.target) >= 0 ? S.target : rec.actions.find((a) => a.hand_index === S.held.i && a.target !== null).target;
+    e.preventDefault();
+    if (S.held.targeted && (S.held.target === null || S.held.target === undefined)) S.held.target = defaultTarget(rec, S.held.i);
     return release(null);
   }
   if (/^[0-9]$/.test(e.key)) {
-    const i = e.key === "0" ? 9 : parseInt(e.key, 10) - 1;
-    const card = $("hand").querySelector(`.card[data-i="${i}"].playable`);
+    const k = e.key === "0" ? 9 : parseInt(e.key, 10) - 1;
+    const card = fanCards()[k];
     cancelHeld();
-    if (!card) return;
-    const home = slot(i, rec.state.player.hand.length);
-    pickUp(card, { x: home.x, y: HAND_Y }, "click");
+    if (!card || !card.classList.contains("playable")) return;
+    const i = parseInt(card.dataset.i, 10);
+    pickUp(card, { x: slotOf(card).x, y: HAND_Y }, "click");
     if (S.held.targeted) {
-      const t = rec.state.enemies[S.target] && actionAt(rec, i, S.target) >= 0 ? S.target : rec.actions.find((a) => a.hand_index === i && a.target !== null).target;
-      const tb = FX.box(spriteOf(enemyEl(t)));
+      const tb = FX.box(spriteOf(enemyEl(defaultTarget(rec, i))));
       moveHeld({ x: tb.cx, y: tb.cy });
     } else moveHeld({ x: 480, y: 300 });
   }
+}
+
+const typing = (el) => !!el && (el.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName));
+
+// Every key the board takes; the page forwards keys pressed outside the board's frame here too.
+function onKey(e) {
+  if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const pile = KEY_PILE[e.key.toLowerCase()];
+  if (pile && current()) return togglePile(pile);
+  if (pileOpen()) {
+    if (e.key === "Escape") closePile();
+    return; // the open list covers the stage: no other key acts behind it
+  }
+  if (S.mode === "play") return playKey(e);
+  if (e.key === "ArrowLeft") (stop(), seek(S.pos - 1));
+  else if (e.key === "ArrowRight") (stop(), seek(S.pos + 1));
+  else if (e.key === " ") {
+    e.preventDefault();
+    S.playing ? stop() : start();
+  } else if (e.key === "Home") (stop(), seek(0));
+  else if (e.key === "End") (stop(), seek(S.frames.length - 1));
 }
 
 async function main() {
@@ -1423,28 +1696,18 @@ async function main() {
     S.speed = parseFloat(e.target.value);
     $("speed-val").textContent = `${S.speed}`;
   });
-  document.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
-    if (S.mode === "play") return playKey(e);
-    if (e.key === "ArrowLeft") (stop(), seek(S.pos - 1));
-    else if (e.key === "ArrowRight") (stop(), seek(S.pos + 1));
-    else if (e.key === " ") {
-      e.preventDefault();
-      S.playing ? stop() : start();
-    } else if (e.key === "Home") (stop(), seek(0));
-    else if (e.key === "End") (stop(), seek(S.frames.length - 1));
-  });
+  document.addEventListener("keydown", onKey);
 
   $("new-run").addEventListener("click", newRun);
   $("advise").addEventListener("change", (e) => {
     S.advise = e.target.checked;
     if (S.mode === "play") render();
   });
-  $("agent-step").addEventListener("click", () => current() && playAction(current().suggestion));
+  $("agent-step").addEventListener("click", () => current() && playIndex(current().suggestion));
   $("agent-fight").addEventListener("click", agentFinishesFight);
   $("action-list").addEventListener("click", (e) => {
     const li = e.target.closest("li");
-    if (li && S.mode === "play") playAction(parseInt(li.dataset.i, 10));
+    if (li && S.mode === "play") playIndex(parseInt(li.dataset.i, 10));
   });
   wireStage();
 

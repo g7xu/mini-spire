@@ -196,11 +196,27 @@ status icons); no image files and nothing taken from the game. `tests/test_board
 enemy or card in `data/` has no art.
 
 Live play: drag a card (or click it, then click) onto an enemy to play an attack, with an arrow
-from the card to the pointer; drag a skill above the hand to play it. Keys: 1-9/0 pick up a card,
-Enter plays it on the selected enemy, E ends the turn, Esc or right-click puts it back. Clicking
-the draw, discard or exhaust pile lists its cards (the draw pile sorted, since its order is
-hidden). Hovering an intent, status, relic or keyword shows a tooltip. Identical actions (two
-Strikes on the same enemy) share one row in the list beside the stage.
+from the card to the pointer; drag a skill above the hand to play it. Keys: 1-9/0 pick up the n-th
+card of the hand, Enter plays it on the selected enemy (the one last clicked), E ends the turn,
+Esc or right-click puts it back. A, S and X list the draw, discard and exhaust piles, as clicking
+a pile does (the draw pile sorted, since its order is hidden); the same key again or Esc closes
+the list, and no other key acts while it is open. Keys typed into a field, or with Cmd, Ctrl or
+Alt held, are left alone. On the page the boards are frames, so the page forwards these keys to
+your board when the focus is outside it. Hovering an intent, status, relic or keyword shows a
+tooltip. Identical actions (two Strikes on the same enemy) share one row in the list beside the
+stage.
+
+Input is buffered, as in the game: you may pick up and play the next card while the last play's
+request or animation is still running. A played card leaves the hand at once and waits in a row
+mid-stage with its energy already taken off the orb; cards you can no longer afford after the
+queue are not playable. The page sends the queued plays one at a time, each as a legal-action
+index on the newest record, so each resolves against the state the plays before it left. Copies
+of a card are identical, so a queued play takes any copy still in hand. A queued play that has
+become illegal (energy short, target dead, card gone, or the fight or turn over, say because an
+earlier play won the fight) is dropped: its card goes back to the hand and nothing is sent. End
+turn queues behind any plays already waiting and stops further input until the enemy turn is
+over. Since only plays actually made reach the action list, the records, the turn tables and undo
+see exactly what was played. Undo waits for the queue to drain first; a new run drops it.
 
 **The page** (`/`, `static/index.html` + `shell.js`) has three tabs, each keeping its own
 boards, so switching away and back keeps your place: **Watch an agent** (one agent's run on a
