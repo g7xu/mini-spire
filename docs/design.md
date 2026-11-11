@@ -190,6 +190,20 @@ the draw, discard or exhaust pile lists its cards (the draw pile sorted, since i
 hidden). Hovering an intent, status, relic or keyword shows a tooltip. Identical actions (two
 Strikes on the same enemy) share one row in the list beside the stage.
 
+**Versus** (`/versus`): two boards on one seed, side by side, each the normal board in an iframe
+in embed mode (`/?embed=1&side=left&control=human|agent`) that the parent drives with
+`postMessage` and that reports its full record history after every move. Left is you or an agent,
+right is an agent. With you on the left, the right agent plays each turn once you have ended the
+same turn (`POST /api/live` with `auto: "turn"`), and when it finishes a fight sooner it waits for
+you at the next one; agent against agent advances with Next turn or Auto. Encounters and enemy HP
+are the same on both sides; card draws split as soon as the two play differently, which is
+intended: the comparison is what each side gets out of its turns. Below the boards: a run
+summary (clear, final HP, HP lost and turns per fight, damage dealt, block gained; the winner is
+decided by clear, then final HP, then fewer turns), and one table per fight with, for each turn,
+the cards each side played, damage to enemy HP, block gained and HP lost. Your live game asks the
+right agent for its pick at every decision, so your cards are underlined where it would have
+played something else in your exact position, with an agreement rate over all your decisions.
+
 Animations live in `static/fx.js` and only ever move clones in an overlay, so the stage is still a
 function of one record: stepping forward one record (replay ▶|, autoplay, or a live move) plays
 the transition between the two records (card flies to the middle, hit and damage numbers, card

@@ -1,0 +1,49 @@
+/* The versus page: two embedded boards side by side over paper, and a turn-by-turn table. */
+
+body.versus { background: var(--paper); color: var(--ink); min-height: 100vh; }
+.vs-head { display: flex; align-items: baseline; gap: 16px; padding: 14px 20px 6px; flex-wrap: wrap; }
+.vs-head h1 { margin: 0; font: 600 24px var(--font-card); }
+.vs-head p { margin: 0; color: var(--ink-2); max-width: 70ch; flex: 1; min-width: 240px; }
+.vs-head .back { color: var(--ink-2); }
+
+.vs-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 20px 12px; border-bottom: 1px solid var(--rule); }
+.vs-controls label { color: var(--ink-2); display: flex; align-items: center; gap: 5px; }
+.vs-controls select, .vs-controls input[type=number] { background: #fff; border: 1px solid var(--rule); border-radius: 4px; padding: 3px 6px; color: var(--ink); }
+.vs-controls input[type=number] { width: 84px; }
+.vs-controls button { background: #fff; border: 1px solid var(--rule); border-radius: 4px; padding: 4px 12px; color: var(--ink); cursor: pointer; }
+.vs-controls button:hover:not(:disabled) { border-color: var(--ink); }
+.vs-controls button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.vs-controls button.on { background: var(--pick); border-color: #b08a2a; }
+.vs-mark { font: italic 600 16px var(--font-card); color: var(--ink-2); }
+.sep { flex: 1; }
+
+.vs-boards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 20px; }
+@media (max-width: 900px) { .vs-boards { grid-template-columns: 1fr; } }
+.vs-side { min-width: 0; }
+.vs-label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 0 2px 4px; }
+.vs-label b { font: 600 17px var(--font-card); }
+.vs-label span { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.vs-side iframe { display: block; width: 100%; aspect-ratio: 3 / 2; border: 0; border-radius: 6px; background: var(--night); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.vs-side.waiting iframe { outline: 2px dashed var(--rule); outline-offset: 3px; }
+.vs-side.acting iframe { outline: 2px solid var(--pick); outline-offset: 3px; }
+
+.vs-compare { padding: 6px 20px 40px; display: flex; flex-direction: column; gap: 14px; }
+.vs-summary:empty { display: none; }
+.vs-summary table, .vs-fight table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; font-size: 13px; }
+.vs-summary th, .vs-summary td, .vs-fight th, .vs-fight td { padding: 5px 8px; border-bottom: 1px solid var(--paper-2); text-align: left; vertical-align: top; }
+.vs-summary th, .vs-fight th { background: var(--paper-2); font-weight: 600; color: var(--ink-2); font-size: 12px; }
+.vs-summary .winner { font: 600 18px var(--font-card); margin: 0 0 6px; }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.better { background: rgba(47, 122, 58, .12); color: #1f5a28; font-weight: 600; }
+td.split { border-left: 2px solid var(--rule); }
+.vs-fight h3 { margin: 4px 0 6px; font: 600 17px var(--font-card); }
+.vs-fight h3 small { font: 13px var(--font-ui); color: var(--ink-2); margin-left: 8px; }
+.vs-fight tfoot td { background: var(--paper); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.chip { padding: 1px 6px; border-radius: 4px; font-size: 12px; background: var(--paper-2); white-space: nowrap; }
+.chip.attack { background: #f4d6d0; }
+.chip.skill { background: #d4e6ee; }
+.chip.status { background: #e2ddd2; }
+.chip.differs { box-shadow: inset 0 -2px 0 var(--pick); cursor: help; }
+.muted { color: var(--ink-2); }
+.agreement { padding: 8px 10px; border-left: 3px solid var(--pick); background: rgba(243, 201, 105, .18); }

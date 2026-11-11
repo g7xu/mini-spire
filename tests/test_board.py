@@ -133,6 +133,25 @@ def test_live_auto_finishes_the_fight(server):
     assert recs[-1]["fight"] == 1 or recs[-1]["done"]
 
 
+def test_live_auto_plays_one_turn(server):
+    status, res = call(
+        server, "POST", "/api/live", {"seed": 3, "agent": "greedy", "actions": [], "auto": "turn"}
+    )
+    assert status == 200
+    recs = res["records"]
+    # The opening decision, then each play up to and including the agent's End turn.
+    assert len(res["actions"]) == len(recs) - 1
+    assert recs[-2]["actions"][res["actions"][-1]] == {"end": True}
+    assert all(not r["actions"][a].get("end") for r, a in zip(recs[:-2], res["actions"][:-1]))
+    assert recs[-1]["turn"] == 2 and recs[-1]["fight"] == 0
+
+
+def test_versus_page_is_served_and_frameable(server):
+    res, body = request(server, "GET", "/versus")
+    assert res.status == 200 and b"<iframe" in body
+    assert res.getheader("X-Frame-Options") == "SAMEORIGIN"
+
+
 def test_live_rejects_bad_input(server):
     for body in (
         {"seed": 1, "agent": "nope", "actions": []},

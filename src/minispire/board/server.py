@@ -26,6 +26,7 @@ from minispire.board import auth
 from minispire.data import GameData
 from minispire.engine.combat import legal_actions
 from minispire.engine.run import new_run, run_step
+from minispire.engine.state import EndTurn
 from minispire.evaluate import decision_record, play_run
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -42,7 +43,7 @@ PUBLIC_PATHS = {"/login", "/static/login.css", "/api/login", "/api/logout"}
 SECURITY_HEADERS = [
     ("Cache-Control", "no-store"),
     ("X-Content-Type-Options", "nosniff"),
-    ("X-Frame-Options", "DENY"),
+    ("X-Frame-Options", "SAMEORIGIN"),  # the versus page frames two boards
     ("Referrer-Policy", "same-origin"),
 ]
 
@@ -127,7 +128,8 @@ def live_records(
     return the decision records from the last given action on.
 
     With `auto="fight"` the agent keeps playing its own suggestion until the current fight ends
-    (or the run does), and every intermediate record is returned. The agent is asked for a
+    (or the run does), and every intermediate record is returned; `auto="turn"` stops sooner, once
+    the agent has ended its turn. The versus page drives its agent side a turn at a time this way. The agent is asked for a
     suggestion at every decision, replayed or not, so its rng stream matches the original game.
     """
     agent = AGENTS[agent_name]()
@@ -157,14 +159,17 @@ def live_records(
         if n == len(taken) - 1:
             out.append(rec)
 
-    if auto == "fight":
+    if auto in ("fight", "turn"):
         fight = run.fight_index
         while not run.done and run.fight_index == fight and len(taken) < MAX_ACTIONS:
             legal = legal_actions(data, run.combat)
+            action = legal[suggestion]
             taken.append(suggestion)
-            run = run_step(data, run, legal[suggestion], rng)
+            run = run_step(data, run, action, rng)
             rec, suggestion = snapshot()
             out.append(rec)
+            if auto == "turn" and isinstance(action, EndTurn):
+                break
     return taken, out
 
 
@@ -262,6 +267,8 @@ def handle(board: Board, method: str, target: str, cookie: str, body: bytes) -> 
 def _get(board: Board, path: str, q: dict[str, str], authed: bool) -> Response:
     if path == "/":
         return _static("index.html")
+    if path == "/versus":
+        return _static("versus.html")
     if path == "/login":
         return _redirect("/") if board.password is None or authed else _static("login.html")
     if path.startswith("/static/"):
@@ -304,8 +311,8 @@ def _post(board: Board, path: str, raw: bytes) -> Response:
     if not isinstance(actions, list) or len(actions) > MAX_ACTIONS:
         raise BadRequest("actions must be a list of indices")
     auto = body.get("auto")
-    if auto not in (None, "fight"):
-        raise BadRequest("auto must be 'fight' or absent")
+    if auto not in (None, "fight", "turn"):
+        raise BadRequest("auto must be 'fight', 'turn' or absent")
     taken, recs = live_records(
         board.data, _agent(body.get("agent")), _seed(body.get("seed")), actions, auto
     )

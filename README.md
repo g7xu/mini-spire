@@ -27,7 +27,8 @@ visit http://127.0.0.1:8765:
 uv run python scripts/serve_board.py
 ```
 
-Replays need a log: `scripts/run_eval.py ... --log` writes `runs/<agent>.jsonl`.
+Play against an agent on the same seed, or watch two agents, side by side with a turn-by-turn
+comparison: http://127.0.0.1:8765/versus
 
 Play a run in the terminal instead:
 

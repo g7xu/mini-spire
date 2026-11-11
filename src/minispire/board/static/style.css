@@ -270,12 +270,21 @@ button, select, input { font: inherit; }
 .banner.lost > div { color: #ff7a6a; }
 @keyframes fade-in { from { opacity: 0; } }
 
+/* embedded in the versus page: the stage alone, filling the frame */
+body.embed { background: var(--night); overflow: hidden; }
+.embed .app { display: block; min-height: 0; }
+.embed .board { display: none; }
+.embed .stage-wrap { position: relative; }
+.embed.control-agent .card { cursor: default; }
+
 /* ---------- board ---------- */
 
 .board { background: var(--paper); color: var(--ink); padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; border-left: 1px solid #000; }
 .tabs { display: flex; border-bottom: 1px solid var(--rule); }
 .tab { flex: 1; padding: 8px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-2); cursor: pointer; }
 .tab.active { color: var(--ink); border-bottom-color: var(--ink); }
+.tab-link { flex: 1; padding: 8px; text-align: center; color: var(--ink-2); text-decoration: none; border-bottom: 2px solid transparent; }
+.tab-link:hover { color: var(--ink); }
 .sign-out { align-self: center; padding: 0 4px 0 10px; font-size: 12px; color: var(--ink-2); }
 .seeds .more { justify-content: center; color: var(--ink-2); }
 

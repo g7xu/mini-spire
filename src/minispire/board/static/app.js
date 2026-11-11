@@ -15,6 +15,11 @@ const api = async (path, body) => {
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+// Embedded in the versus page (/?embed=1&side=left&control=human): stage only, one live game,
+// driven by messages from the parent page; see versus.js.
+const PARAMS = new URLSearchParams(location.search);
+const EMBED = PARAMS.get("embed") ? { side: PARAMS.get("side") || "left", control: PARAMS.get("control") === "agent" ? "agent" : "human" } : null;
+
 const S = {
   meta: null,
   mode: "replay",
@@ -29,7 +34,8 @@ const S = {
   live: null, // play mode: {seed, agent, actions}
   busy: false,
   history: [], // play mode: records so far, last is current
-  advise: true,
+  advise: !EMBED,
+  turnRate: 2, // animation speed of an agent's turn on the versus page
   target: 0,
   hover: null, // index of the hand card under the pointer
   held: null, // the card being dragged or aimed: {el, i, how, targeted, target, ...}
@@ -146,6 +152,9 @@ const actionForCard = (rec, handIndex) => {
   const hit = same.find(([a]) => a.target === null || a.target === S.target);
   return (hit || same[0])[1];
 };
+
+// Whether this board takes moves: live play, not finished, not an agent's board on the versus page.
+const interactive = (rec) => S.mode === "play" && !rec.done && !(EMBED && EMBED.control === "agent");
 
 const highlightIndex = (rec) => (S.mode === "replay" ? rec.chosen : S.advise ? rec.suggestion : null);
 
@@ -445,7 +454,7 @@ function renderStage(rec, opt = {}) {
   const p = st.player;
   const hl = highlightIndex(rec);
   const hlAction = hl !== null && hl !== undefined ? rec.actions[hl] : null;
-  const live = S.mode === "play" && !rec.done;
+  const live = interactive(rec);
 
   const runKey = `${S.mode}|${rec.seed}|${rec.agent}|${rec.fight}`;
   if (runKey !== S.runKey) {
@@ -459,7 +468,8 @@ function renderStage(rec, opt = {}) {
 
   $("top-left").innerHTML = `<span class="who">Ironclad</span><span class="hp" id="tb-hp" ${tip("Hit Points", "HP carries over between fights. The run ends at 0.")}>${ART.HEART}<span> ${Math.max(p.hp, 0)}/${p.max_hp}</span></span>`;
   $("top-mid").innerHTML = `Fight <b>${rec.fight + 1}</b> / ${S.meta.fights} &nbsp;·&nbsp; ${esc(encounterName(rec.encounter))}`;
-  $("top-right").innerHTML = `Turn <b>${rec.turn}</b> &nbsp;·&nbsp; ${S.mode === "replay" ? `${esc(rec.agent)} · seed ${rec.seed}` : `seed ${rec.seed}`}`;
+  const who = EMBED ? (EMBED.control === "human" ? "You" : esc(rec.agent)) : S.mode === "replay" ? esc(rec.agent) : "";
+  $("top-right").innerHTML = `Turn <b>${rec.turn}</b> &nbsp;·&nbsp; ${who ? `${who} · ` : ""}seed ${rec.seed}`;
   $("relics").innerHTML = `<div class="relic" ${tip("Burning Blood", `At the end of each won fight, heal ${S.meta.player.relic_heal ?? 6} HP.`)}>${ART.RELIC}</div>`;
 
   $("player-side").innerHTML = creatureHtml(p, "ironclad", 0, false, p, {});
@@ -571,7 +581,7 @@ function renderHand(rec, opt = {}) {
   }
   const hl = highlightIndex(rec);
   const hlAction = hl !== null && hl !== undefined ? rec.actions[hl] : null;
-  const live = S.mode === "play" && !rec.done;
+  const live = interactive(rec);
   hand.innerHTML = p.hand
     .map((cid, i) => {
       const playable = live && actionForCard(rec, i) >= 0;
@@ -1189,7 +1199,7 @@ async function live(actions, auto) {
       renderBoard(rec);
       return;
     }
-    FX.state.rate = auto ? 3 : 1;
+    FX.state.rate = auto === "fight" ? 3 : auto === "turn" ? S.turnRate : 1;
     let prev = before;
     for (const r of records) {
       await transition(prev, r);
@@ -1197,6 +1207,34 @@ async function live(actions, auto) {
     }
   } finally {
     S.busy = false;
+    if (EMBED) report();
+  }
+}
+
+// ---------- embedded in the versus page ----------
+
+function report() {
+  parent.postMessage({ evt: "records", side: EMBED.side, records: S.history, busy: S.busy }, location.origin);
+}
+
+async function onCommand(m) {
+  if (m.cmd === "new") {
+    interrupt();
+    S.mode = "play";
+    S.advise = !!m.advise;
+    S.live = { seed: m.seed, agent: m.agent, actions: [] };
+    S.history = [];
+    S.target = 0;
+    await live([]);
+  } else if (m.cmd === "turn") {
+    while (S.busy) await new Promise((r) => setTimeout(r, 80));
+    if (current() && !current().done) await live(S.live.actions, "turn");
+    else report();
+  } else if (m.cmd === "advise") {
+    S.advise = !!m.on;
+    if (current()) render();
+  } else if (m.cmd === "rate") {
+    S.turnRate = m.rate;
   }
 }
 
@@ -1239,7 +1277,7 @@ function fitStage() {
   wrap.style.height = `${Math.round(640 * s)}px`;
 }
 
-const canAct = () => S.mode === "play" && !S.busy && current() && !current().done;
+const canAct = () => !S.busy && current() && interactive(current());
 
 function wireStage() {
   const stage = $("stage");
@@ -1396,6 +1434,15 @@ async function main() {
   });
   wireStage();
 
+  if (EMBED) {
+    document.body.classList.add("embed", `control-${EMBED.control}`);
+    S.mode = "play";
+    window.addEventListener("message", (e) => {
+      if (e.origin === location.origin && e.source === parent && e.data && e.data.cmd) onCommand(e.data);
+    });
+    parent.postMessage({ evt: "ready", side: EMBED.side }, location.origin);
+    return;
+  }
   await loadReplays();
 }
 
