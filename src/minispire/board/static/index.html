@@ -8,7 +8,7 @@
 </head>
 <body class="shell">
 <header class="top">
-  <h1>Mini-Spire</h1>
+  <h1><a href="/">Mini-Spire</a></h1>
   <nav class="modes">
     <a href="#watch" data-tab="watch">Watch an agent</a>
     <a href="#play" data-tab="play">Play</a>
@@ -19,22 +19,25 @@
 
 <!-- Each mode keeps its own boards, so switching away and back picks up where it was. -->
 <section class="mode" data-mode="watch" hidden>
-  <div class="controls">
-    <label>Agent <select class="agent"></select></label>
-    <label>Seed <input type="number" class="seed" value="100000" min="0"></label>
-    <button class="go primary">Load</button>
-    <button class="random" title="Start a run on a random seed">🎲 Random seed</button>
-    <span class="sep"></span>
-    <button class="restart" title="Back to the start of the run">⏮</button>
-    <button class="back" title="Undo one decision">◀</button>
-    <button class="step" title="The agent plays one card">▶ One card</button>
-    <button class="turn" title="The agent plays its whole turn">⏭ Turn</button>
-    <button class="auto">Auto ▶</button>
-    <label class="speed">Speed <input type="range" class="rate" min="0.5" max="4" step="0.5" value="1.5"><span class="rate-val">1.5×</span></label>
-  </div>
   <div class="solo">
-    <div class="boards"></div>
+    <div class="main">
+      <div class="boards"></div>
+      <div class="controls transport">
+        <button class="restart" title="Back to the start of the run">⏮</button>
+        <button class="back" title="Undo one decision">◀</button>
+        <button class="step" title="The agent plays one card">▶ One card</button>
+        <button class="turn" title="The agent plays its whole turn">⏭ Turn</button>
+        <button class="auto">Auto ▶</button>
+        <label class="speed">Speed <input type="range" class="rate" min="0.5" max="4" step="0.5" value="1.5"><span class="rate-val">1.5×</span></label>
+      </div>
+    </div>
     <aside class="panel">
+      <div class="controls setup">
+        <label>Agent <select class="agent"></select></label>
+        <label>Seed <input type="number" class="seed" value="100000" min="0"></label>
+        <button class="go primary">Load</button>
+        <button class="random" title="Start a run on a random seed">Random seed</button>
+      </div>
       <div class="seeds"></div>
       <div class="summary"></div>
       <div class="fights"></div>
@@ -43,17 +46,18 @@
 </section>
 
 <section class="mode" data-mode="play" hidden>
-  <div class="controls">
-    <label>Seed <input type="number" class="seed" value="0" min="0"></label>
-    <label>Compare with <select class="agent"></select></label>
-    <button class="go primary">New run</button>
-    <button class="random" title="Start a run on a random seed">🎲 Random seed</button>
-    <span class="sep"></span>
-    <label class="check"><input type="checkbox" class="advise"> Show the agent's pick</label>
-  </div>
   <div class="solo">
-    <div class="boards"></div>
+    <div class="main">
+      <div class="boards"></div>
+    </div>
     <aside class="panel">
+      <div class="controls setup">
+        <label>Seed <input type="number" class="seed" value="0" min="0"></label>
+        <label>Compare with <select class="agent"></select></label>
+        <button class="go primary">New run</button>
+        <button class="random" title="Start a run on a random seed">Random seed</button>
+        <label class="check"><input type="checkbox" class="advise"> Show the agent's pick</label>
+      </div>
       <div class="summary"></div>
       <div class="agreement" hidden></div>
       <div class="fights"></div>
@@ -68,7 +72,7 @@
     <span class="vs-mark">vs</span>
     <label>Right <select class="agent"></select></label>
     <button class="go primary">Start</button>
-    <button class="random" title="Start a run on a random seed">🎲 Random seed</button>
+    <button class="random" title="Start a run on a random seed">Random seed</button>
     <span class="sep"></span>
     <label class="check human-only"><input type="checkbox" class="advise"> Show the right agent's pick on my board</label>
     <span class="agents-only" hidden>
