@@ -1,5 +1,5 @@
-// The landing page: the forest scene with the knight facing a few enemies, one board on which an
-// agent plays run after run, and the whole enemy roster. All art comes from art.js.
+// The landing page: the forest scene with the knight facing a few enemies, the project video, one
+// board on which an agent plays run after run, and the team. All art comes from art.js.
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -50,12 +50,19 @@ window.addEventListener("message", (e) => {
 });
 frame.src = "/board?embed=1&side=live&control=agent";
 
-// ---------- the roster ----------
+// ---------- the project video ----------
 
-fetch("/api/meta")
-  .then((res) => (res.ok ? res.json() : null))
-  .then((meta) => {
-    if (!meta) return;
-    const kinds = Object.keys(meta.enemies).sort((a, b) => ART.HEIGHT[a] - ART.HEIGHT[b]);
-    $("roster").innerHTML = kinds.map((k) => `<div class="beast">${sprite(k)}<span>${esc(meta.enemies[k].name)}</span></div>`).join("");
-  });
+const video = $("video");
+if (video.dataset.src) {
+  video.innerHTML = `<iframe src="${esc(video.dataset.src)}" title="Mini-Spire project video" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+}
+
+// ---------- the team ----------
+
+// Each of us stands in as one of the game's smaller monsters.
+const PEOPLE = [
+  { name: "Shou-Yi (Ray) Hung", kind: "nibbit" },
+  { name: "Guoxuan (Jason) Xu", kind: "flyconid" },
+  { name: "Yueer Zhou", kind: "leaf_slime_m" },
+];
+$("people").innerHTML = PEOPLE.map((p) => `<div class="person">${sprite(p.kind)}<span>${esc(p.name)}</span></div>`).join("");

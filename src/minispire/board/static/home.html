@@ -10,39 +10,80 @@
 <header class="hero">
   <div class="scene" id="scene"></div>
   <div class="cast" id="cast"></div>
+  <nav class="site">
+    <a href="#project">The project</a>
+    <a href="#agents">The agents</a>
+    <a href="#team">Team</a>
+    <a href="/play#watch">Watch a run</a>
+  </nav>
   <div class="pitch">
     <h1>Mini-Spire</h1>
     <p>Three fights, ten cards, one knight. Play the run yourself, or take on an agent that meets the same enemies you do.</p>
-    <nav class="calls">
-      <a class="hex" href="/play#play">Play a run</a>
-      <a class="hex ember" href="/play#versus">Challenge the agent</a>
-    </nav>
+    <div class="calls">
+      <a class="call primary" href="/play#play">Play a run</a>
+      <a class="call" href="/play#versus">Challenge the agent</a>
+    </div>
   </div>
 </header>
 
 <main>
-  <section class="live">
-    <div class="live-board">
-      <iframe id="live" title="An agent playing Mini-Spire"></iframe>
+  <section id="project">
+    <div class="lede">
+      <h2>The project, explained</h2>
+      <p>What Mini-Spire is, why a card game makes a good test for decision-making agents, and what we found.</p>
     </div>
-    <div class="live-words">
-      <h2>The greedy agent is playing right now</h2>
-      <p id="live-status">Dealing the first hand.</p>
-      <p>It follows one rule: block what is coming, then hit the weakest enemy. Over 1,000 fixed runs it clears all three fights 57 times in 100. A player choosing cards at random clears 2.</p>
-      <p>Mini-Spire was built to find out whether a learning agent can do better than both.</p>
-      <a class="plain" href="/play#watch">Step through its decisions</a>
+    <!-- Put the video's embed URL in data-src (for YouTube, https://www.youtube.com/embed/<id>). -->
+    <div class="video" id="video" data-src="">
+      <div class="video-empty">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M20 15 L34 24 L20 33 Z" fill="currentColor"/></svg>
+        <span>Our project video goes here</span>
+      </div>
     </div>
   </section>
 
-  <section class="roster">
-    <h2>What lives in the Overgrowth</h2>
-    <p>Every run draws two easy fights and one hard one from these.</p>
-    <div class="ground" id="roster"></div>
+  <section id="playing">
+    <div class="lede">
+      <h2>An agent, playing right now</h2>
+      <p id="live-status">Dealing the first hand.</p>
+      <p>This one is the greedy baseline. It is playing real runs on this page, one after another.</p>
+      <a href="/play#watch">Step through its decisions</a>
+    </div>
+    <iframe id="live" class="board" title="An agent playing Mini-Spire"></iframe>
+  </section>
+
+  <section id="agents">
+    <div class="lede">
+      <h2>How the agents decide</h2>
+      <p>Each agent plays the same 1,000 seeded runs. The number is how many it clears out of 100.</p>
+    </div>
+    <ol class="agents">
+      <li>
+        <b class="rate">2</b>
+        <div><h3>Random</h3><p>Picks any legal action. It sets the floor: what you get with no judgment at all.</p></div>
+      </li>
+      <li>
+        <b class="rate">57</b>
+        <div><h3>Greedy</h3><p>One fixed rule: block the incoming attack, then Bash, then Strike the weakest enemy. It never looks past the current turn.</p></div>
+      </li>
+      <li class="ours">
+        <b class="rate pending">?</b>
+        <!-- To fill in: the method, what it sees, how it was trained, and its clear rate above. -->
+        <div><h3>Our agent</h3><p class="todo">Write-up to come: what the agent observes, how it chooses an action, how it was trained, and how often it clears the run.</p></div>
+      </li>
+    </ol>
+  </section>
+
+  <section id="team">
+    <div class="lede">
+      <h2>Who made this</h2>
+      <p>A project for Stanford CS 238, Autumn 2026.</p>
+    </div>
+    <div class="ground" id="people"></div>
   </section>
 </main>
 
 <footer>
-  <p>An unofficial fan project made for Stanford CS 238. The rules and names follow Slay the Spire 2 by Mega Crit; the art on this site is original. Not affiliated with or endorsed by Mega Crit.</p>
+  <p>An unofficial fan project. The rules and names follow Slay the Spire 2 by Mega Crit; the art on this site is original. Not affiliated with or endorsed by Mega Crit.</p>
 </footer>
 
 <script src="/static/art.js"></script>
