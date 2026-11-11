@@ -128,8 +128,9 @@ def live_records(
 
     With `auto="fight"` the agent keeps playing its own suggestion until the current fight ends
     (or the run does), and every intermediate record is returned; `auto="turn"` stops sooner, once
-    the agent has ended its turn. The versus page drives its agent side a turn at a time this way. The agent is asked for a
-    suggestion at every decision, replayed or not, so its rng stream matches the original game.
+    the agent has ended its turn. The versus page drives its agent side a turn at a time this
+    way. The agent is asked for a suggestion at every decision, replayed or not, so its rng
+    stream matches the original game.
     """
     agent = AGENTS[agent_name]()
     rngs = Rngs.from_seed(seed)

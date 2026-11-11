@@ -16,8 +16,8 @@ const api = async (path, body) => {
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-// Embedded in the versus page (/?embed=1&side=left&control=human): stage only, one live game,
-// driven by messages from the parent page; see versus.js.
+// Embedded in the page (/board?embed=1&side=left&control=human): stage only, one live game,
+// driven by messages from the parent page; see shell.js.
 const PARAMS = new URLSearchParams(location.search);
 const EMBED = PARAMS.get("embed") ? { side: PARAMS.get("side") || "left", control: PARAMS.get("control") === "agent" ? "agent" : "human" } : null;
 
@@ -1430,8 +1430,8 @@ async function live(actions, auto, rate = 1) {
   if (S.busy) return;
   S.busy = true;
   const run = S.live;
-  try {
   let failed = null;
+  try {
     const before = current();
     const res = await api("/api/live", { seed: run.seed, agent: run.agent, actions, auto });
     if (run !== S.live) return; // a new run started while this one was asked for
@@ -1457,10 +1457,10 @@ async function live(actions, auto, rate = 1) {
       await transition(prev, r);
       prev = r;
     }
-  } finally {
   } catch (err) {
     failed = err.message || String(err);
     throw err;
+  } finally {
     S.busy = false;
     if (EMBED) report(failed);
   }

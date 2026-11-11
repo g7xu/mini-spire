@@ -19,8 +19,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-# `default_rng([seed, key])`. Key 0 is unused (plain `default_rng(seed)` was the old shared
-# stream); key 1 is the agent's, kept apart so an agent's choices never move the engine's.
+# `default_rng([seed, key])`. Key 1 is the agent's, kept apart so an agent's choices never move
+# the engine's.
 AGENT_KEY = 1
 SETUP_KEY = 2
 DRAW_KEY = 3
