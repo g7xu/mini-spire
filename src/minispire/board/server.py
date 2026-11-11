@@ -10,17 +10,13 @@ from __future__ import annotations
 
 import io
 import json
-import os
-import time
 from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
-from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from minispire.agents import AGENTS
-from minispire.board import auth
 from minispire.data import GameData
 from minispire.engine.combat import legal_actions
 from minispire.engine.rng import Rngs, agent_rng
@@ -38,7 +34,6 @@ MAX_SEED = 2**31 - 1
 MAX_ACTIONS = 3000  # a full run is under 200 decisions; this only bounds a hostile request
 MAX_PAGE = 100
 MAX_BODY = 64_000
-PUBLIC_PATHS = {"/login", "/static/login.css", "/api/login", "/api/logout"}
 SECURITY_HEADERS = [
     ("Cache-Control", "no-store"),
     ("X-Content-Type-Options", "nosniff"),
@@ -73,11 +68,6 @@ def _json(obj, status: HTTPStatus = HTTPStatus.OK) -> Response:
 
 def _error(status: HTTPStatus, message: str) -> Response:
     return _json({"error": message}, status)
-
-
-def _redirect(location: str, cookie: str | None = None) -> Response:
-    headers = [("Location", location)] + ([("Set-Cookie", cookie)] if cookie else [])
-    return Response(HTTPStatus.SEE_OTHER, headers=headers)
 
 
 def _static(name: str) -> Response:
@@ -178,23 +168,6 @@ def live_records(
 @dataclass
 class Board:
     data: GameData
-    # None disables the login; see `from_env` for when that is allowed.
-    password: str | None = None
-    secure_cookies: bool = False
-    misconfigured: bool = False
-
-    @classmethod
-    def from_env(cls, data: GameData) -> Board:
-        """`BOARD_PASSWORD` turns the login on. On Vercel (`VERCEL` is set) a missing password
-        fails closed: every request gets 503 instead of an open site."""
-        password = os.environ.get("BOARD_PASSWORD") or None
-        hosted = bool(os.environ.get("VERCEL"))
-        return cls(
-            data=data,
-            password=password,
-            secure_cookies=hosted,
-            misconfigured=hosted and password is None,
-        )
 
     def meta(self) -> dict:
         d = self.data
@@ -220,7 +193,6 @@ class Board:
             },
             "agents": sorted(AGENTS),
             "fights": len(d.fights),
-            "auth": self.password is not None,
         }
 
     def summaries(self, agent: str, start: int, count: int) -> list[dict]:
@@ -233,32 +205,14 @@ class Board:
         return out
 
 
-def _authed(board: Board, cookie_header: str) -> bool:
-    if board.password is None:
-        return True
-    try:
-        jar = SimpleCookie(cookie_header)
-    except CookieError:
-        return False
-    token = jar[auth.COOKIE].value if auth.COOKIE in jar else None
-    return auth.token_valid(board.password, token)
-
-
-def handle(board: Board, method: str, target: str, cookie: str, body: bytes) -> Response:
+def handle(board: Board, method: str, target: str, body: bytes) -> Response:
     """Route one request. `target` is the path with its query string; `body` is already read
-    and within MAX_BODY."""
+    and within MAX_BODY. Every route is open to anyone: there are no accounts and no login."""
     url = urlparse(target)
     path = url.path
-    if board.misconfigured:
-        return Response(HTTPStatus.SERVICE_UNAVAILABLE, b"BOARD_PASSWORD is not set.")
-    authed = _authed(board, cookie)
-    if path not in PUBLIC_PATHS and not authed:
-        if path.startswith("/api/"):
-            return _error(HTTPStatus.UNAUTHORIZED, "sign in first")
-        return _redirect("/login")
     try:
         if method == "GET":
-            return _get(board, path, {k: v[0] for k, v in parse_qs(url.query).items()}, authed)
+            return _get(board, path, {k: v[0] for k, v in parse_qs(url.query).items()})
         if method == "POST":
             return _post(board, path, body)
     except BadRequest as e:
@@ -266,19 +220,15 @@ def handle(board: Board, method: str, target: str, cookie: str, body: bytes) -> 
     return _error(HTTPStatus.METHOD_NOT_ALLOWED, "GET or POST only")
 
 
-def _get(board: Board, path: str, q: dict[str, str], authed: bool) -> Response:
+def _get(board: Board, path: str, q: dict[str, str]) -> Response:
     if path == "/":
         return _static("home.html")
     if path in ("/play", "/versus"):
         return _static("index.html")
     if path == "/board":
         return _static("board.html")
-    if path == "/login":
-        return _redirect("/") if board.password is None or authed else _static("login.html")
     if path.startswith("/static/"):
         return _static(path[len("/static/") :])
-    if path == "/api/logout":
-        return _redirect("/login", auth.cookie_header("", board.secure_cookies, 0))
     if path == "/api/meta":
         return _json(board.meta())
     if path == "/api/replays":
@@ -293,16 +243,6 @@ def _get(board: Board, path: str, q: dict[str, str], authed: bool) -> Response:
 
 
 def _post(board: Board, path: str, raw: bytes) -> Response:
-    if path == "/api/login":
-        if board.password is None:
-            return _redirect("/")
-        attempt = parse_qs(raw.decode(errors="replace")).get("password", [""])[0]
-        if not auth.password_matches(board.password, attempt):
-            time.sleep(0.5)  # slows guessing; the real defence is a long password
-            return _redirect("/login?error=1")
-        return _redirect(
-            "/", auth.cookie_header(auth.make_token(board.password), board.secure_cookies)
-        )
     if path != "/api/live":
         return _error(HTTPStatus.NOT_FOUND, "no such route")
     try:
@@ -334,9 +274,7 @@ def make_wsgi_app(board: Board):
             body = environ["wsgi.input"].read(length) if length else b""
             query = environ.get("QUERY_STRING", "")
             target = environ.get("PATH_INFO", "/") + (f"?{query}" if query else "")
-            res = handle(
-                board, environ["REQUEST_METHOD"], target, environ.get("HTTP_COOKIE", ""), body
-            )
+            res = handle(board, environ["REQUEST_METHOD"], target, body)
         start_response(f"{res.status.value} {res.status.phrase}", res.all_headers())
         return [res.body]
 
@@ -358,7 +296,7 @@ def make_handler(board: Board) -> type[BaseHTTPRequestHandler]:
                 res = _error(HTTPStatus.BAD_REQUEST, "bad Content-Length")
             else:
                 body = self.rfile.read(length) if length else b""
-                res = handle(board, method, self.path, self.headers.get("Cookie", ""), body)
+                res = handle(board, method, self.path, body)
             self.send_response(res.status)
             for k, v in res.all_headers():
                 self.send_header(k, v)

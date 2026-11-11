@@ -497,13 +497,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function main() {
-  const res = await fetch("/api/meta");
-  if (res.status === 401) {
-    location.href = "/login";
-    return;
-  }
-  META = await res.json();
-  $("sign-out").hidden = !META.auth;
+  META = await (await fetch("/api/meta")).json();
   window.addEventListener("hashchange", () => show(location.hash.slice(1)));
   show(location.hash.slice(1) || (location.pathname === "/versus" ? "versus" : "watch"));
 }

@@ -189,11 +189,10 @@ costs a replay of the run so far, which is milliseconds for a run of under 200 d
 | `GET /` | the landing page (`static/home.html`) |
 | `GET /play`, `/versus` | the game page (`static/index.html`); `/versus` opens its Versus tab |
 | `GET /board` | one board (`static/board.html`), embedded by the page or on its own |
-| `GET /api/meta` | card and enemy specs for rendering, agent names, fight count, whether login is on |
+| `GET /api/meta` | card and enemy specs for rendering, agent names, fight count |
 | `GET /api/replays?agent=&start=&count=` | `seed`, `cleared`, `final_hp` for `count` seeds (at most 100) from `start`, each run played now |
 | `GET /api/replay?agent=&seed=` | that seed's full run as records, played now, terminal record last |
 | `POST /api/live {seed, agent, actions, auto?}` | `{actions, records}`: the records after the last action. Each record carries `suggestion`, the index of the agent's pick. With `auto: "turn"` or `"fight"` the agent keeps playing its own picks to the end of its turn or of the fight, and `actions` comes back extended. 400 on an illegal index |
-| `GET /login`, `POST /api/login`, `GET /api/logout` | the team login (below) |
 
 The page is a pure function of one decision record, whether that record came from a replay or
 from live play, so both draw the same way. Watch an agent is live play in which the agent makes
@@ -201,10 +200,8 @@ every move (`auto: "turn"` for a turn, one suggestion for a card); the standalon
 a seed with `/api/replay`. The evaluation seed list asks `/api/replays` for 50 seeds at a time,
 which plays those 50 runs.
 
-`BOARD_PASSWORD` turns on one shared team password, exchanged for a signed cookie
-(`board/auth.py`) so that nothing is kept server-side. Without it the board is open, which is
-meant for local use only. On Vercel (`VERCEL` set) a missing password fails closed: every request
-gets 503. Responses are `no-store` and frameable only by the same origin, since the page frames
+The site is public: there are no accounts and no login, and every route answers anyone.
+Responses are `no-store` and frameable only by the same origin, since the page frames
 its boards.
 
 The stage is drawn and played the way the game is: a fixed 960 x 640 scene scaled to its
