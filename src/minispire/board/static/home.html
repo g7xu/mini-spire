@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini-Spire</title>
+<link rel="stylesheet" href="/static/home.css">
+</head>
+<body>
+<header class="hero">
+  <div class="scene" id="scene"></div>
+  <div class="cast" id="cast"></div>
+  <div class="pitch">
+    <h1>Mini-Spire</h1>
+    <p>Three fights, ten cards, one knight. Play the run yourself, or take on an agent that meets the same enemies you do.</p>
+    <nav class="calls">
+      <a class="hex" href="/#play">Play a run</a>
+      <a class="hex ember" href="/#versus">Challenge the agent</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="live">
+    <div class="live-board">
+      <iframe id="live" title="An agent playing Mini-Spire"></iframe>
+    </div>
+    <div class="live-words">
+      <h2>The greedy agent is playing right now</h2>
+      <p id="live-status">Dealing the first hand.</p>
+      <p>It follows one rule: block what is coming, then hit the weakest enemy. Over 1,000 fixed runs it clears all three fights 57 times in 100. A player choosing cards at random clears 2.</p>
+      <p>Mini-Spire was built to find out whether a learning agent can do better than both.</p>
+      <a class="plain" href="/#watch">Step through its decisions</a>
+    </div>
+  </section>
+
+  <section class="roster">
+    <h2>What lives in the Overgrowth</h2>
+    <p>Every run draws two easy fights and one hard one from these.</p>
+    <div class="ground" id="roster"></div>
+  </section>
+</main>
+
+<footer>
+  <p>An unofficial fan project made for Stanford CS 238. The rules and names follow Slay the Spire 2 by Mega Crit; the art on this site is original. Not affiliated with or endorsed by Mega Crit.</p>
+</footer>
+
+<script src="/static/art.js"></script>
+<script src="/static/home.js"></script>
+</body>
+</html>
