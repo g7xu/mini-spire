@@ -45,12 +45,12 @@ DETERMINISTIC = {
 @pytest.mark.parametrize("enemy", sorted(DETERMINISTIC))
 def test_deterministic_patterns(data, rng, enemy):
     want = DETERMINISTIC[enemy]
-    assert names(data, enemy, intents_over(data, enemy, len(want), rng.ai)) == want
+    assert names(data, enemy, intents_over(data, enemy, len(want), rng.ai(0, 0))) == want
 
 
 def test_pair_nibbit_openers(data, rng):
-    front = names(data, "nibbit", intents_over(data, "nibbit", 3, rng.ai, "hesitant_slice"))
-    back = names(data, "nibbit", intents_over(data, "nibbit", 3, rng.ai, "hiss"))
+    front = names(data, "nibbit", intents_over(data, "nibbit", 3, rng.ai(0, 0), "hesitant_slice"))
+    back = names(data, "nibbit", intents_over(data, "nibbit", 3, rng.ai(0, 1), "hiss"))
     assert front == ["Hesitant Slice", "Hiss", "Butt"]
     assert back == ["Hiss", "Butt", "Hesitant Slice"]
     assert all(not (a == b == "Butt") for a, b in zip(front, back, strict=True))

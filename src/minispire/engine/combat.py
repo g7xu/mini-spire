@@ -57,7 +57,7 @@ def roll_lineup(data: GameData, encounter: str, rng: np.random.Generator) -> tup
 
 
 def spawn(data: GameData, roll: SlotRoll, ai: np.random.Generator) -> Enemy:
-    """A rolled enemy entering the fight; its first intent comes from the `ai` stream."""
+    """A rolled enemy entering the fight; `ai` chooses its first intent."""
     spec = data.enemies[roll.kind]
     return Enemy(
         hp=roll.hp,
@@ -74,7 +74,7 @@ def spawn(data: GameData, roll: SlotRoll, ai: np.random.Generator) -> Enemy:
 def new_combat(
     data: GameData, lineup: tuple[SlotRoll, ...], hp: int, max_hp: int, rngs: Rngs
 ) -> CombatState:
-    enemies = tuple(spawn(data, roll, rngs.ai) for roll in lineup)
+    enemies = tuple(spawn(data, roll, rngs.ai(0, slot)) for slot, roll in enumerate(lineup))
     deck = [cid for cid, n in data.player.deck.items() for _ in range(n)]
     player = Player(hp=hp, max_hp=max_hp, draw=tuple(sorted(deck)))
     state = CombatState(player=player, enemies=enemies)
@@ -141,7 +141,9 @@ def _play_card(data: GameData, s: CombatState, a: PlayCard, rngs: Rngs) -> Comba
     p = replace(p, **{pile: tuple(sorted(getattr(p, pile) + (card.id,)))})
     p, target = apply_card(card, p, target)
     if card.draw:
-        p = _draw(p, card.draw, rngs.draw)
+        # The piles a card has left for grow with every play, so each play this turn gets its
+        # own draw.
+        p = _draw(p, card.draw, rngs.draw(s.turn, 1 + len(p.discard) + len(p.exhaust)))
     if target is not None:
         enemies[a.target] = target
         if not target.alive:
@@ -214,12 +216,13 @@ def _end_turn(data: GameData, s: CombatState, rngs: Rngs) -> CombatState:
             p = replace(p, discard=tuple(sorted(p.discard + added)))
         if move.summon:
             kind = move.summon
-            enemies.append(spawn(data, SlotRoll(kind, roll_hp(data, kind, rngs.ai)), rngs.ai))
+            rng = rngs.summon(s.turn, len(enemies))
+            enemies.append(spawn(data, SlotRoll(kind, roll_hp(data, kind, rng)), rng))
         history = e.history + (e.intent,)
         e = replace(
             e,
             history=history,
-            intent=next_intent(spec, history, rngs.ai),
+            intent=next_intent(spec, history, rngs.ai(s.turn, i)),
             vulnerable=max(e.vulnerable - 1, 0),
             weak=max(e.weak - 1, 0),
         )
@@ -236,7 +239,7 @@ def _end_turn(data: GameData, s: CombatState, rngs: Rngs) -> CombatState:
 
 def _start_player_turn(data: GameData, s: CombatState, rngs: Rngs) -> CombatState:
     p = replace(s.player, block=0, energy=data.player.energy)
-    return replace(s, player=_draw(p, data.player.draw, rngs.draw))
+    return replace(s, player=_draw(p, data.player.draw, rngs.draw(s.turn)))
 
 
 def _draw(p: Player, n: int, rng: np.random.Generator) -> Player:

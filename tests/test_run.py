@@ -107,3 +107,53 @@ def test_setup_stream_is_used_only_at_run_start(data):
     while not run.done:
         run = run_step(data, run, legal_actions(data, run.combat)[-1], rngs)  # always end turn
     assert rngs.setup.bit_generator.state == after_setup
+
+
+def turn_starts(data, agent, seed):
+    """Play `seed` with `agent` on 9999 HP and return, per (fight, turn), what the player sees as
+    the turn opens: the hand, the piles it was drawn from, and each enemy's intent and past."""
+    rngs, agent_stream = Rngs.from_seed(seed), agent_rng(seed)
+    run = new_run(data, rngs)
+    seen, fight = {}, -1
+    while not run.done:
+        if run.fight_index != fight:
+            fight = run.fight_index
+            run = replace(
+                run, combat=replace(run.combat, player=replace(run.combat.player, hp=9999))
+            )
+        c = run.combat
+        if (fight, c.turn) not in seen:
+            p = c.player
+            seen[fight, c.turn] = {
+                "hand": p.hand,
+                "piles": (tuple(sorted(p.hand + p.draw)), p.discard),
+                "intents": tuple(e.intent for e in c.enemies),
+                "enemies": tuple((e.kind, e.history, e.alive) for e in c.enemies),
+            }
+        legal = legal_actions(data, c)
+        run = run_step(data, run, agent.act(data, c, legal, agent_stream), rngs)
+    return seen, [r.turns for r in run.results]
+
+
+def test_two_players_on_one_seed_draw_the_same_cards(data):
+    """At the same turn of the same fight, two players whose piles match hold the same hand, and
+    enemies with the same past intend the same move, even after fights of different lengths."""
+    hands = intents = later_fights = 0
+    for seed in range(100_000, 100_020):
+        greedy, greedy_turns = turn_starts(data, GreedyAgent(), seed)
+        rand, rand_turns = turn_starts(data, RandomAgent(), seed)
+        for key in greedy.keys() & rand.keys():
+            a, b = greedy[key], rand[key]
+            # Turn 1 has not been touched by either player, so it must match outright.
+            if key[1] == 1:
+                assert a == b, (seed, key)
+            # A reshuffle mid-draw mixes the discard in, so only compare untouched draw piles.
+            if a["piles"] == b["piles"] and len(a["piles"][0]) > len(a["hand"]):
+                assert a["hand"] == b["hand"], (seed, key)
+                hands += 1
+            if a["enemies"] == b["enemies"]:
+                assert a["intents"] == b["intents"], (seed, key)
+                intents += 1
+        later_fights += greedy_turns[0] != rand_turns[0] and (1, 1) in rand
+    assert hands > 100 and intents > 100
+    assert later_fights > 0  # fight 2 was reached after first fights of different lengths
