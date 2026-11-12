@@ -21,7 +21,7 @@ def new_run(data: GameData, rngs: Rngs) -> RunState:
         encounters.append(members.pop(int(rngs.setup.integers(len(members)))))
     lineups = tuple(roll_lineup(data, enc, rngs.setup) for enc in encounters)
     max_hp = data.player.max_hp
-    combat = new_combat(data, lineups[0], hp=max_hp, max_hp=max_hp, rngs=rngs)
+    combat = new_combat(data, lineups[0], hp=max_hp, max_hp=max_hp, rngs=rngs.in_fight(0))
     return RunState(
         encounters=tuple(encounters), combat=combat, lineups=lineups, hp_at_fight_start=max_hp
     )
@@ -30,7 +30,7 @@ def new_run(data: GameData, rngs: Rngs) -> RunState:
 def run_step(data: GameData, run: RunState, action: Action, rngs: Rngs) -> RunState:
     if run.done:
         raise ValueError("run is over")
-    combat = step(data, run.combat, action, rngs)
+    combat = step(data, run.combat, action, rngs.in_fight(run.fight_index))
     if not combat.done:
         return replace(run, combat=combat)
 
@@ -51,7 +51,7 @@ def run_step(data: GameData, run: RunState, action: Action, rngs: Rngs) -> RunSt
         return replace(run, combat=healed, results=results, done=True, won=True)
     return replace(
         run,
-        combat=new_combat(data, run.lineups[nxt], hp=hp, max_hp=max_hp, rngs=rngs),
+        combat=new_combat(data, run.lineups[nxt], hp=hp, max_hp=max_hp, rngs=rngs.in_fight(nxt)),
         fight_index=nxt,
         hp_at_fight_start=hp,
         results=results,

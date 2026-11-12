@@ -16,7 +16,7 @@ data/*.yaml ──► minispire.data (load + validate) ──► GameData
   enemies intent rules, intent damage                  │
   combat  new_combat / legal_actions / step            │
   run     new_run / run_step (3 fights, heal)          │
-  rng     Rngs: setup / draw / ai streams              │
+  rng     Rngs: setup, draw, ai, summon                │
             │                                          │
             └──────────────► minispire.evaluate ◄──────┘
                              seeded runs → CSV rows + JSONL decisions
@@ -87,7 +87,7 @@ Values are base Ascension 0. All from slaythespire.wiki.gg, checked 2026-10-23; 
 | Turn | ethereal cards exhaust, hand discards → Constrict → Frail/Tangled tick → enemies act in slot order → Vulnerable/Weak tick → turn+1 → player block 0, energy 3, draw 5 |
 | Draw | sample from draw pile; when empty, discard becomes the draw pile mid-draw |
 | Run | `fights: [weak, weak, normal]`: two distinct weak encounters, then one of 12 normal ones, each uniform; enemy HP uniform on its range |
-| Randomness | separate streams per purpose, each seeded once at run start: `setup` rolls all three fights' encounters, members and enemy HP up front; `draw` does card draws and reshuffles; `ai` does enemy moves and summoned enemies' HP. STS2 does the same with Shuffle, MonsterAi and the combat streams, and rolls encounters up front from its UpFront stream ([tck.mn, v0.107.0](https://tck.mn/blog/correlated-randomness-sts2/)) |
+| Randomness | separate per purpose, all derived from the run seed. `setup` is one stream that rolls all three fights' encounters, members and enemy HP up front. Card draws (`draw`), enemy moves (`ai`) and summoned enemies (`summon`) are not streams: each use builds a generator from the seed, the fight, the turn and the enemy slot, so two players on one seed draw the same hand and face the same enemy choices at the same turn of the same fight, however each got there. STS2 has the per-purpose split (Shuffle, MonsterAi, the combat streams) and rolls encounters up front from its UpFront stream ([tck.mn, v0.107.0](https://tck.mn/blog/correlated-randomness-sts2/)); keying by turn is ours, for the side-by-side comparison |
 
 ### Assumptions to verify against the decompiled source
 
@@ -110,7 +110,7 @@ one-line edit plus a test update.
 | A killed illusion is untargetable until it revives | `state.Enemy.down_since` | Whether killing the Eye every turn stops all Dazed |
 | Twig Slime (M) has no cap on consecutive Chomps | `data/enemies/twig_slime_m.yaml` | One site claims at most 2 in a row |
 | Tracker Raider tracks only once | `data/enemies/tracker_raider.yaml` | Other sources loop back to Track |
-| Enemy HP and random encounter members are rolled up front with the encounters; first intents are rolled from the AI stream when the fight starts; `draw` and `ai` run on across fights, not reseeded per fight | `run.new_run`, `engine/rng.py` | The source covers encounters and names the streams, not when HP is rolled or whether combat streams are reseeded per fight |
+| Enemy HP and random encounter members are rolled up front with the encounters; first intents are chosen when the fight starts; draws and enemy moves are keyed by fight and turn instead of running on as streams | `run.new_run`, `engine/rng.py` | The source covers encounters and names the streams, not when HP is rolled or how combat streams advance; keying by turn is what makes two players on one seed comparable |
 
 ## Data provenance
 
@@ -135,9 +135,11 @@ one-line edit plus a test update.
 
 - Evaluation seeds are **100000–100999** (`evaluate.EVAL_SEED_START`). Training never uses them.
   Training seeds are below 100000.
-- A seed drives `engine.rng.Rngs.from_seed(seed)`: three generators, `default_rng([seed, k])`
-  with `setup` k=2, `draw` k=3, `ai` k=4, after STS2's per-purpose streams (see Rules). The agent
-  gets its own, `default_rng([seed, 1])` (`rng.agent_rng`), so an agent's own randomness never
+- A seed drives `engine.rng.Rngs.from_seed(seed)`. `setup` is the stream `default_rng([seed, 2])`.
+  `draw(turn, step)`, `ai(turn, slot)` and `summon(turn, slot)` each build
+  `default_rng([seed, k, fight, turn, ...])` with k = 3, 4, 5 (see Rules), so what they give
+  depends on where the fight is, not on how many numbers were pulled before. The agent gets its
+  own stream, `default_rng([seed, 1])` (`rng.agent_rng`), so an agent's own randomness never
   moves the engine's.
 - `new_run` rolls the whole setup from `setup` before the first draw: the three encounters, then
   each fight's members (`one_of`, `sample`) and every enemy's HP. Nothing during play reads
@@ -274,22 +276,22 @@ animation has a timer fallback so a page that is not painting cannot stall the g
 
 | agent | clear rate | final HP (wins) | HP lost f1 / f2 / f3 |
 |---|---|---|---|
-| random | 0.019 | 14.0 | 38.6 / 32.5 / 31.3 |
-| greedy | 0.568 | 34.4 | 8.0 / 8.2 / 58.1 |
+| random | 0.020 | 16.4 | 38.2 / 32.3 / 31.4 |
+| greedy | 0.569 | 35.1 | 7.9 / 8.1 / 57.9 |
 
-Rerun after the stream split, so these are not comparable seed-for-seed with numbers from
-before it; the old baseline was 0.012 / 0.554.
+A seed's draws and enemy moves depend on how the engine keys its randomness (see Seeds), so
+these numbers are comparable seed-for-seed only with runs from the same version of `engine/rng.py`.
 
 Greedy's clear rate by third fight:
 
 | encounter | clear | encounter | clear |
 |---|---|---|---|
-| Overgrowth Crawlers | 0.00 | Fogmog | 0.74 |
-| A Pair of Nibbits | 0.11 | Shroom and Slime | 0.79 |
-| Ruby Raiders | 0.16 | Swarm of Slimes | 0.82 |
-| Overgrowth Flora | 0.23 | Inklets | 0.99 |
-| Strangler and Friend | 0.28 | Mawler | 1.00 |
-| Cubex Construct | 0.59 | Vine Shambler | 1.00 |
+| Overgrowth Crawlers | 0.00 | Swarm of Slimes | 0.78 |
+| A Pair of Nibbits | 0.09 | Shroom and Slime | 0.79 |
+| Ruby Raiders | 0.18 | Fogmog | 0.84 |
+| Overgrowth Flora | 0.23 | Inklets | 0.96 |
+| Strangler and Friend | 0.27 | Mawler | 1.00 |
+| Cubex Construct | 0.60 | Vine Shambler | 1.00 |
 
 The weak pool is not the problem (about 8 HP lost per fight). The losses come from strength
 scaling in multi-enemy fights: greedy spreads its Strikes across enemies and over-blocks while
