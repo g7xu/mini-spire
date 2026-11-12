@@ -11,8 +11,8 @@ data/*.yaml ──► minispire.data (load + validate) ──► GameData
             ┌──────────────────────────────────────────┤
             ▼                                          ▼
   minispire.engine                            minispire.agents
-  state   frozen dataclasses                  Agent.act(data, state, legal, rng)
-  cards   card effects, damage formula        random, greedy, (dqn later)
+  state   frozen dataclasses                  Agent.act_run(data, run, legal, rng)
+  cards   card effects, damage formula        random, greedy, turn DFS, forward search, mcts, dqn, reinforce
   enemies intent rules, intent damage                  │
   combat  new_combat / legal_actions / step            │
   run     new_run / run_step (3 fights, heal)          │
@@ -28,7 +28,7 @@ Three rules hold everything apart:
 
 1. **The engine has no numbers.** Every HP, damage, cost and pattern is in `data/`, each with a
    `source:` line. Changing a value is a YAML edit and a test, never a code change.
-2. **The engine has no rewards.** Reward shaping belongs to the future `env.py` wrapper so it can
+2. **The engine has no rewards.** Reward shaping belongs to the `env.py` wrapper so it can
    be tuned without touching the rules, and so random and greedy call the engine directly.
 3. **`step` is pure and takes `rngs`.** `step(data, state, action, rngs) -> state` returns a
    new frozen state. `rngs` is an `engine.rng.Rngs` bundle of named generators (see Seeds);
@@ -134,7 +134,7 @@ one-line edit plus a test update.
 ## Seeds
 
 - Evaluation seeds are **100000–100999** (`evaluate.EVAL_SEED_START`). Training never uses them.
-  Training seeds are below 100000.
+  Training seeds are below 90000; 90000–99999 are reserved for validation.
 - A seed drives `engine.rng.Rngs.from_seed(seed)`. `setup` is the stream `default_rng([seed, 2])`.
   `draw(turn, step)`, `ai(turn, slot)` and `summon(turn, slot)` each build
   `default_rng([seed, k, fight, turn, ...])` with k = 3, 4, 5 (see Rules), so what they give
@@ -312,10 +312,13 @@ Fuzzy Wurm, Nibbits and Brute Raider stack Strength. That is the room a learned 
 
 The simulator is not the contribution; the controlled comparison on a fixed seeded run is.
 
+## Implemented learning and search
+
+`env.py` provides observations, legal-action masks and rewards. Agents implement DFS,
+Forward Search, MCTS, DQN and REINFORCE through `Agent.act_run()`. See
+[Algorithms and results](algorithms.md) for settings and experiments.
+
 ## Not built yet
 
-- `env.py` (observation vector, action mask over `hand_slot × target + end`, reward) and the DQN.
-  Fix the encoding before writing it: hand size varies and there are up to 4 enemy slots, so
-  the network sees 4 fixed enemy slots, masked when empty, and a fixed action space.
 - Elites, bosses, the Underdocks act, Ascension scaling, upgrades, relics beyond Burning Blood,
   potions, and cards beyond the starter three and the two status cards.

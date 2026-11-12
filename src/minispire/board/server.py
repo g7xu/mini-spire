@@ -16,12 +16,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from minispire.agents import AGENTS
+from minispire.agents import AGENTS, available_agents
 from minispire.data import GameData
 from minispire.engine.combat import legal_actions
 from minispire.engine.rng import Rngs, agent_rng
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import EndTurn
+from minispire.env import public_run
 from minispire.evaluate import decision_record, play_run
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -89,7 +90,7 @@ def body_length(raw: str | None) -> int | None:
 
 
 def _agent(name) -> str:
-    if name not in AGENTS:
+    if name not in available_agents():
         raise BadRequest("unknown agent")
     return name
 
@@ -131,10 +132,11 @@ def live_records(
 
     def snapshot() -> tuple[dict, int | None]:
         legal = legal_actions(data, run.combat)
-        values = agent.action_values(data, run.combat, legal) if legal else None
+        visible = public_run(run)
         suggestion = (
-            legal.index(agent.act(data, run.combat, legal, agent_stream)) if legal else None
+            legal.index(agent.act_run(data, visible, legal, agent_stream)) if legal else None
         )
+        values = agent.action_values_run(data, visible, legal) if legal else None
         rec = decision_record(data, run, agent.name, seed, legal, values, None)
         rec["suggestion"] = suggestion
         return rec, suggestion
@@ -191,7 +193,7 @@ class Board:
                 "energy": d.player.energy,
                 "relic_heal": d.player.relic_heal,
             },
-            "agents": sorted(AGENTS),
+            "agents": available_agents(),
             "fights": len(d.fights),
         }
 

@@ -17,13 +17,20 @@ from minispire.engine.combat import incoming_damage, legal_actions
 from minispire.engine.rng import Rngs, agent_rng
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import Action, EndTurn, RunState
+from minispire.env import public_run
 
 EVAL_SEED_START = 100_000
 EVAL_SEED_COUNT = 1_000
-
-
-def eval_seeds(n: int = EVAL_SEED_COUNT, start: int = EVAL_SEED_START) -> range:
-    return range(start, start + n)
+SEARCH_COUNTERS = (
+    "decisions",
+    "model_steps",
+    "draw_replays",
+    "expanded_states",
+    "cache_hits",
+    "chance_outcomes",
+    "search_simulations",
+    "search_seconds",
+)
 
 
 def action_label(s, a: Action) -> str:
@@ -69,20 +76,33 @@ def decision_record(
     }
 
 
-def play_run(data: GameData, agent: Agent, seed: int, log: IO[str] | None = None) -> RunState:
+def play_run(
+    data: GameData,
+    agent: Agent,
+    seed: int,
+    log: IO[str] | None = None,
+    max_steps: int | None = None,
+) -> RunState:
     # The engine's streams (setup, draw, ai) and the agent's are separate, so an agent's own
     # randomness never moves the engine's, and no choice changes the run's setup.
     rngs = Rngs.from_seed(seed)
     agent_stream = agent_rng(seed)
     run = new_run(data, rngs)
+    steps = 0
     while not run.done:
+        if max_steps is not None and steps >= max_steps:
+            raise RuntimeError(
+                f"evaluation seed={seed} truncated at {max_steps} actions; no loss was recorded"
+            )
         legal = legal_actions(data, run.combat)
-        values = agent.action_values(data, run.combat, legal)
-        action = agent.act(data, run.combat, legal, agent_stream)
+        visible = public_run(run)
+        action = agent.act_run(data, visible, legal, agent_stream)
         if log is not None:
+            values = agent.action_values_run(data, visible, legal)
             rec = decision_record(data, run, agent.name, seed, legal, values, legal.index(action))
             log.write(json.dumps(rec) + "\n")
         run = run_step(data, run, action, rngs)
+        steps += 1
     if log is not None:
         log.write(json.dumps(decision_record(data, run, agent.name, seed, [], None, None)) + "\n")
     return run
@@ -105,14 +125,26 @@ def summarize(run: RunState, seed: int, agent_name: str, n_fights: int) -> dict:
 
 
 def evaluate(
-    data: GameData, agent: Agent, seeds: Iterable[int], log_path: Path | None = None
+    data: GameData,
+    agent: Agent,
+    seeds: Iterable[int],
+    log_path: Path | None = None,
+    max_steps: int | None = None,
+    progress_every: int = 0,
 ) -> list[dict]:
     rows = []
+    if log_path:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
     log = log_path.open("w") if log_path else None
     try:
         for seed in seeds:
-            run = play_run(data, agent, seed, log)
-            rows.append(summarize(run, seed, agent.name, len(data.fights)))
+            before = {key: getattr(agent, key) for key in SEARCH_COUNTERS if hasattr(agent, key)}
+            run = play_run(data, agent, seed, log, max_steps=max_steps)
+            row = summarize(run, seed, agent.name, len(data.fights))
+            row.update({key: getattr(agent, key) - value for key, value in before.items()})
+            rows.append(row)
+            if progress_every and len(rows) % progress_every == 0:
+                print(f"{agent.name}: completed={len(rows)} last_seed={seed}", flush=True)
     finally:
         if log:
             log.close()
@@ -120,6 +152,8 @@ def evaluate(
 
 
 def write_csv(rows: list[dict], path: Path) -> None:
+    if not rows:
+        raise ValueError("cannot write empty evaluation")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
@@ -128,6 +162,8 @@ def write_csv(rows: list[dict], path: Path) -> None:
 
 
 def report(rows: list[dict]) -> str:
+    if not rows:
+        raise ValueError("cannot report empty evaluation")
     n = len(rows)
     cleared = sum(r["cleared"] for r in rows)
     final_hp = np.mean([r["final_hp"] for r in rows if r["cleared"]]) if cleared else float("nan")

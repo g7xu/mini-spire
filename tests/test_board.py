@@ -73,7 +73,22 @@ def test_meta(server):
     assert len(meta["enemies"]) == 21 and len(meta["encounters"]) == 16
     assert meta["fights"] == 3
     assert "greedy" in meta["agents"]
+    assert "turn_dfs" in meta["agents"]
+    assert set(meta["agents"]) <= {
+        "random",
+        "greedy",
+        "turn_dfs",
+        "dqn",
+        "reinforce",
+    }
     assert meta["player"]["relic_heal"] == 6
+
+
+@pytest.mark.parametrize("agent", ["mcts", "forward_search"])
+def test_expensive_search_agents_are_not_exposed(server, agent):
+    assert call(server, "GET", f"/api/replays?agent={agent}&count=100")[0] == 400
+    assert call(server, "GET", f"/api/replay?agent={agent}&seed=100000")[0] == 400
+    assert call(server, "POST", "/api/live", {"agent": agent, "seed": 100000})[0] == 400
 
 
 def test_replay_summaries_match_the_engine(server, data):

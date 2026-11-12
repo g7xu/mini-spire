@@ -359,6 +359,10 @@ const explain = (rec, i) => {
   const p = rec.state.player;
   const a = rec.actions[i];
   if (rec.agent === "random") return `${who} picks ${what}: one of ${rec.legal.length} legal actions, chosen uniformly.`;
+  if (rec.agent === "mcts") return `${who} picks ${what} using Monte Carlo tree search. The bars show mean simulated returns.`;
+  if (rec.agent === "turn_dfs") return `${who} picks ${what} by enumerating this turn's legal plays and averaging card draws. The bars show heuristic scores.`;
+  if (rec.agent === "forward_search") return `${who} picks ${what} using depth-limited forward search with sampled enemy turns. The bars show heuristic scores.`;
+  if (rec.agent === "reinforce") return `${who} samples ${what} from its learned policy over legal actions. The bars show policy logits.`;
   if (rec.agent !== "greedy") {
     return rec.values ? `${who} picks ${what}, its highest-valued action.` : `${who} picks ${what}.`;
   }
