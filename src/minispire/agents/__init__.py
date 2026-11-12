@@ -27,7 +27,8 @@ def available_agents() -> list[str]:
     return sorted(
         name
         for name in AGENTS
-        if (
+        if name not in ("mcts", "forward_search")
+        and (
             name not in ("dqn", "reinforce")
             or Path(os.environ.get(f"MINISPIRE_{name.upper()}_CHECKPOINT", "")).is_file()
         )
