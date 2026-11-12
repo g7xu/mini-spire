@@ -73,6 +73,16 @@ def test_meta(server):
     assert len(meta["enemies"]) == 21 and len(meta["encounters"]) == 16
     assert meta["fights"] == 3
     assert "greedy" in meta["agents"]
+    assert {"mcts", "turn_dfs", "forward_search"}.issubset(meta["agents"])
+    assert set(meta["agents"]) <= {
+        "random",
+        "greedy",
+        "turn_dfs",
+        "forward_search",
+        "mcts",
+        "dqn",
+        "reinforce",
+    }
     assert meta["player"]["relic_heal"] == 6
 
 

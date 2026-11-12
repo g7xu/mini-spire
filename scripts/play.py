@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import argparse
 
-from minispire.agents import AGENTS
+from minispire.agents import AGENTS, make_agent
+from minispire.agents.search import add_search_arguments
 from minispire.data import GameData, load_data
 from minispire.engine.combat import legal_actions
 from minispire.engine.enemies import describe_intent
 from minispire.engine.rng import Rngs, agent_rng
 from minispire.engine.run import new_run, run_step
 from minispire.engine.state import RunState
+from minispire.env import public_run
 from minispire.evaluate import action_label
 
 
@@ -58,11 +60,23 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--agent", choices=sorted(AGENTS), default="greedy")
+    ap.add_argument("--checkpoint", type=str)
+    ap.add_argument("--simulations", type=int, default=64)
+    add_search_arguments(ap)
     ap.add_argument("--auto", action="store_true", help="let the agent play; Enter to step")
     args = ap.parse_args()
 
     data = load_data()
-    agent = AGENTS[args.agent]()
+    agent = make_agent(
+        args.agent,
+        args.checkpoint,
+        args.simulations,
+        search_depth=args.search_depth,
+        chance_samples=args.chance_samples,
+        search_cache=not args.no_search_cache,
+        damage_weight=args.damage_weight,
+        rollout_policy=args.rollout_policy,
+    )
     rngs = Rngs.from_seed(args.seed)
     agent_stream = agent_rng(args.seed)
     run = new_run(data, rngs)
@@ -71,7 +85,7 @@ def main() -> None:
         print()
         print(render(data, run))
         legal = legal_actions(data, run.combat)
-        suggestion = agent.act(data, run.combat, legal, agent_stream)
+        suggestion = agent.act_run(data, public_run(run), legal, agent_stream)
         for i, a in enumerate(legal):
             mark = f"  <- {agent.name}" if a == suggestion else ""
             print(f"    [{i}] {action_label(run.combat, a)}{mark}")
