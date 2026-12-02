@@ -54,7 +54,7 @@ class Side {
     this.error = null;
     return new Promise((resolve) => {
       this.ready = resolve;
-      this.frame.src = `/board?embed=1&side=${this.id}&control=${this.control}&t=${Date.now()}`;
+      this.frame.src = `/board?embed=1&side=${this.id}&control=${this.control}`;
     });
   }
   // Ask the board to move; it answers with its records, which clears `pending`.
