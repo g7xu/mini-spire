@@ -149,4 +149,4 @@ average their three selected checkpoints.
 | DQN, average over 3 checkpoints | 0.0657 |
 | REINFORCE, average over 3 checkpoints | 0.0480 |
 
-Data: [full experiment results](../runs/project_comparison_20261111/results.csv), [timing data](../runs/runtime_sc_20261111/output/games.csv).
+The per-run CSVs behind these tables are not in the repository: `runs/` is ignored.

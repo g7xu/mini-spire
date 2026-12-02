@@ -1,0 +1,55 @@
+{
+  "note": "Measured for our report: 1,000 held-out runs per agent, timed on the first 100. The engine has changed how it deals cards since, so a run you watch here can go differently from the one that was scored.",
+  "agents": [
+    {
+      "id": "random",
+      "name": "Random",
+      "clear": 1.9,
+      "seconds": 0.0136,
+      "how": "Picks any legal action. It sets the floor: what you get with no judgment at all."
+    },
+    {
+      "id": "greedy",
+      "name": "Greedy",
+      "clear": 56.8,
+      "seconds": 0.0225,
+      "how": "One fixed rule: block the incoming attack, then Bash, then Strike the weakest enemy. It never looks past the current turn."
+    },
+    {
+      "id": "turn_dfs",
+      "name": "Turn search",
+      "clear": 99.6,
+      "seconds": 0.1164,
+      "best": true,
+      "how": "Tries every way to play the current hand and scores each by the HP it expects to keep against the enemy HP still standing. It plays the first card of the best line, then searches again."
+    },
+    {
+      "id": "forward_search",
+      "name": "Forward search",
+      "clear": 94.9,
+      "seconds": 14.5904,
+      "how": "Looks four actions ahead, past the end of the turn, sampling what the enemies and the next hand might do. It sees further than the turn search but not every line, and takes a hundred times longer."
+    },
+    {
+      "id": "mcts",
+      "name": "Monte Carlo tree search",
+      "clear": 61.0,
+      "seconds": 39.5096,
+      "how": "Plays out 64 possible futures for every decision, finishing each with the greedy rule. The slowest agent here, and only a little better than the rule it borrows."
+    },
+    {
+      "id": "dqn",
+      "name": "DQN",
+      "clear": 76.8,
+      "seconds": 0.0657,
+      "how": "A neural network that learned, over 5,000 practice runs, how much each action is worth. We trained it three times: 72.1, 76.1 and 82.1. The number is their average."
+    },
+    {
+      "id": "reinforce",
+      "name": "REINFORCE",
+      "clear": 27.2,
+      "seconds": 0.048,
+      "how": "A network that learns what to play directly from whole runs. One training reached 81.2. The other two never got past playing at random, which drags the average down."
+    }
+  ]
+}

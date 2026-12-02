@@ -1,8 +1,12 @@
 # mini-spire
 
-A simplified *Slay the Spire 2* run and a set of agents (random, greedy, turn DFS, forward search, MCTS, DQN, REINFORCE) for Stanford CS 238 / AA 228, Autumn 2026.
+A simplified *Slay the Spire 2* run and seven agents that play it, for Stanford AA228/CS238, Autumn 2026.
 
-Mini-Spire keeps the full fight rules but shrinks the run: the Ironclad with its 10-card starting deck, three Overgrowth fights (two from the 4 weak encounters, the last from the 12 normal ones: Ruby Raiders, Fogmog, Swarm of Slimes and the rest), Burning Blood's 6 HP heal between fights, and no cards, shops, potions, or boss. The question is whether an agent can clear the three fights more often, and with more HP left, than a random player and a greedy rule-based player.
+Mini-Spire keeps the full fight rules but shrinks the run: the Ironclad with its 10-card starting deck, three Overgrowth fights (two from the 4 weak encounters, the last from the 12 normal ones: Ruby Raiders, Fogmog, Swarm of Slimes and the rest), Burning Blood's 6 HP heal between fights, and no cards, shops, potions, or boss. The question is how well different decision-making agents (random, greedy, turn DFS, forward search, MCTS, DQN, REINFORCE) clear the three fights.
+
+On 1,000 held-out runs the greedy rule clears 56.8%, and an exhaustive search of the current turn clears 99.6% in about a tenth of a second per run. A DQN reaches 76.8% across three training seeds; forward search and MCTS cost far more time for less. [Algorithms and results](docs/algorithms.md) has the full table.
+
+Watch the agents or play against one at **[minispire.g7xu.dev](https://minispire.g7xu.dev/)**.
 
 ## Install
 

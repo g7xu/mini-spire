@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from minispire.agents import AGENTS, available_agents
+from minispire.agents import AGENTS, Agent, TurnDFSAgent, available_agents
 from minispire.data import GameData
 from minispire.engine.combat import legal_actions
 from minispire.engine.rng import Rngs, agent_rng
@@ -31,6 +31,7 @@ CONTENT_TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
+    ".json": "application/json",
 }
 MAX_SEED = 2**31 - 1
 MAX_ACTIONS = 3000  # a full run is under 200 decisions; this only bounds a hostile request
@@ -40,6 +41,9 @@ MAX_BODY = 64_000
 # drops its copies on every deploy), while the browser asks again each time, so a redeploy or a
 # local edit shows up on the next load.
 SHARED_CACHE = "public, max-age=0, s-maxage=86400"
+# The turn search plays the leaf weight the report selected on validation seeds, which is not the
+# weight the agent class starts from.
+DFS_DAMAGE_WEIGHT = 1.2
 SECURITY_HEADERS = [
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "SAMEORIGIN"),  # the page frames its boards
@@ -111,9 +115,15 @@ def _seed(value) -> int:
     return seed
 
 
+def board_agent(name: str) -> Agent:
+    if name == TurnDFSAgent.name:
+        return TurnDFSAgent(damage_weight=DFS_DAMAGE_WEIGHT)
+    return AGENTS[name]()
+
+
 def replay_records(data: GameData, agent: str, seed: int) -> list[dict]:
     buf = io.StringIO()
-    play_run(data, AGENTS[agent](), seed, log=buf)
+    play_run(data, board_agent(agent), seed, log=buf)
     return [json.loads(line) for line in buf.getvalue().splitlines()]
 
 
@@ -129,7 +139,7 @@ def live_records(
     way. The agent is asked for a suggestion at every decision, replayed or not, so its rng
     stream matches the original game.
     """
-    agent = AGENTS[agent_name]()
+    agent = board_agent(agent_name)
     rngs = Rngs.from_seed(seed)
     agent_stream = agent_rng(seed)
     run = new_run(data, rngs)
@@ -206,7 +216,7 @@ class Board:
     def summaries(self, agent: str, start: int, count: int) -> list[dict]:
         out = []
         for seed in range(start, start + count):
-            run = play_run(self.data, AGENTS[agent](), seed)
+            run = play_run(self.data, board_agent(agent), seed)
             out.append(
                 {"seed": seed, "cleared": int(run.won), "final_hp": max(run.combat.player.hp, 0)}
             )

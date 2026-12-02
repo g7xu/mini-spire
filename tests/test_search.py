@@ -175,12 +175,12 @@ def test_registry_and_per_run_search_counters(data):
 
 @pytest.mark.parametrize("name", ["turn_dfs", "forward_search"])
 def test_board_reconstruction_matches_agent_stream(data, name):
-    from minispire.board.server import live_records
+    from minispire.board.server import board_agent, live_records
     from minispire.engine.rng import agent_rng
 
     rngs, stream = Rngs.from_seed(90000), agent_rng(90000)
     run = new_run(data, rngs)
-    agent = make_agent(name)
+    agent = board_agent(name)
     actions = []
     for _ in range(3):
         legal = legal_actions(data, run.combat)

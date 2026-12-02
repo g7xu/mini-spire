@@ -47,7 +47,7 @@
     <div class="lede">
       <h2>An agent, playing right now</h2>
       <p id="live-status">Dealing the first hand.</p>
-      <p>This one is the greedy baseline. It is playing real runs on this page, one after another.</p>
+      <p>This one is the turn search, the strongest of our seven. It is playing real runs on this page, one after another.</p>
       <a href="/play#watch">Step through its decisions</a>
     </div>
     <iframe id="live" class="board" title="An agent playing Mini-Spire"></iframe>
@@ -56,29 +56,24 @@
   <section id="agents">
     <div class="lede">
       <h2>How the agents decide</h2>
-      <p>Each agent plays the same 1,000 seeded runs. The number is how many it clears out of 100.</p>
+      <p>Seven agents, the same 1,000 seeded runs each. The number is the percentage of runs it clears.</p>
+      <p class="fine" id="results-note"></p>
     </div>
-    <ol class="agents">
-      <li>
-        <b class="rate" data-to="2">2</b>
-        <div><h3>Random</h3><p>Picks any legal action. It sets the floor: what you get with no judgment at all.</p></div>
-      </li>
-      <li>
-        <b class="rate" data-to="57">57</b>
-        <div><h3>Greedy</h3><p>One fixed rule: block the incoming attack, then Bash, then Strike the weakest enemy. It never looks past the current turn.</p></div>
-      </li>
-      <li class="ours">
-        <b class="rate pending">?</b>
-        <!-- To fill in: the method, what it sees, how it was trained, and its clear rate above. -->
-        <div><h3>Our agent</h3><p class="todo">Write-up to come: what the agent observes, how it chooses an action, how it was trained, and how often it clears the run.</p></div>
-      </li>
-    </ol>
+    <ol class="agents" id="agent-list"></ol>
+  </section>
+
+  <section id="cost">
+    <div class="lede">
+      <h2>Thinking longer did not win</h2>
+      <p>Each dot is an agent: how often it clears, against the time it spends on a whole run. The turn search sits near the top left, close to perfect in a tenth of a second. The two slowest agents are not the best.</p>
+    </div>
+    <div class="chart" id="chart" role="figure" aria-label="Clear rate against time per run, one dot per agent"></div>
   </section>
 
   <section id="team">
     <div class="lede">
       <h2>Who made this</h2>
-      <p>A project for Stanford CS 238, Autumn 2026.</p>
+      <p>A project for Stanford AA228/CS238, Autumn 2026.</p>
     </div>
     <div class="ground" id="people"></div>
   </section>
