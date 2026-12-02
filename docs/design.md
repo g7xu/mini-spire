@@ -202,6 +202,13 @@ every move (`auto: "turn"` for a turn, one suggestion for a card); the standalon
 a seed with `/api/replay`. The evaluation seed list asks `/api/replays` for 50 seeds at a time,
 which plays those 50 runs.
 
+The board's turn search plays `server.DFS_DAMAGE_WEIGHT`, the leaf weight selected on validation
+seeds, so it is the configuration [Algorithms and results](algorithms.md) reports as best. The
+landing page's agent list and its clear-rate-against-time chart are both drawn from
+`static/results.json`, which copies the report's numbers: they are measured results, not
+something the page computes, and they come from an engine version that keyed its randomness
+differently from the one deployed.
+
 The site is public: there are no accounts and no login, and every route answers anyone.
 Responses are frameable only by the same origin, since the page frames its boards. A
 successful GET (pages, static files, `/api/meta`, replays) is a pure function of its URL and the
@@ -275,31 +282,6 @@ fight's last kill already belongs to the next fight, so that hit's numbers are w
 page from the card and the enemy's block. A newer step cancels a running transition, every
 animation has a timer fallback so a page that is not painting cannot stall the game, and
 `prefers-reduced-motion` turns them off.
-
-## Baseline (1,000 eval seeds, full Overgrowth roster)
-
-| agent | clear rate | final HP (wins) | HP lost f1 / f2 / f3 |
-|---|---|---|---|
-| random | 0.020 | 16.4 | 38.2 / 32.3 / 31.4 |
-| greedy | 0.569 | 35.1 | 7.9 / 8.1 / 57.9 |
-
-A seed's draws and enemy moves depend on how the engine keys its randomness (see Seeds), so
-these numbers are comparable seed-for-seed only with runs from the same version of `engine/rng.py`.
-
-Greedy's clear rate by third fight:
-
-| encounter | clear | encounter | clear |
-|---|---|---|---|
-| Overgrowth Crawlers | 0.00 | Swarm of Slimes | 0.78 |
-| A Pair of Nibbits | 0.09 | Shroom and Slime | 0.79 |
-| Ruby Raiders | 0.18 | Fogmog | 0.84 |
-| Overgrowth Flora | 0.23 | Inklets | 0.96 |
-| Strangler and Friend | 0.27 | Mawler | 1.00 |
-| Cubex Construct | 0.60 | Vine Shambler | 1.00 |
-
-The weak pool is not the problem (about 8 HP lost per fight). The losses come from strength
-scaling in multi-enemy fights: greedy spreads its Strikes across enemies and over-blocks while
-Fuzzy Wurm, Nibbits and Brute Raider stack Strength. That is the room a learned agent has.
 
 ## Prior work
 

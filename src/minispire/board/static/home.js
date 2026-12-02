@@ -15,7 +15,7 @@ $("cast").innerHTML =
 
 // ---------- the live board ----------
 
-const AGENT = "greedy";
+const AGENT = "turn_dfs";
 const EVAL_SEED_START = 100000;
 const TURN_GAP = 700; // ms between the agent's turns
 const NEXT_RUN_GAP = 5000; // ms a finished run stays on screen
@@ -68,17 +68,29 @@ const PEOPLE = [
 ];
 $("people").innerHTML = PEOPLE.map((p, i) => `<div class="person">${sprite(p.kind, i)}<span>${esc(p.name)}</span></div>`).join("");
 
-// ---------- the clear rates count up, once, when they scroll into view ----------
+// ---------- the agents and what their answers cost ----------
 
 const COUNT_MS = 900;
-const rates = [...document.querySelectorAll(".rate[data-to]")];
-if (rates.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const PLAYABLE = new Set(["random", "greedy", "turn_dfs"]); // the agents the board offers
+const perRun = (s) => `${s < 1 ? s.toFixed(2) : Math.round(s)} s a run`;
+
+function agentRow(a) {
+  const board = PLAYABLE.has(a.id) ? ` · <a href="/play#versus">play against it</a>` : "";
+  return (
+    `<li class="${a.best ? "best" : ""}"><b class="rate" data-to="${a.clear}">${a.clear.toFixed(1)}</b>` +
+    `<div><h3>${esc(a.name)}</h3><p>${esc(a.how)}</p><p class="fine">${perRun(a.seconds)}${board}</p></div></li>`
+  );
+}
+
+// The rates count up, once, when they scroll into view.
+function countUp(list) {
   const count = (el) => {
     const to = Number(el.dataset.to);
     const start = performance.now();
     const tick = (now) => {
       const t = Math.min(1, (now - start) / COUNT_MS);
-      el.textContent = Math.round(to * (1 - (1 - t) ** 3));
+      el.textContent = (to * (1 - (1 - t) ** 3)).toFixed(1);
       if (t < 1) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -93,5 +105,66 @@ if (rates.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     },
     { threshold: 0.6 }
   );
-  rates.forEach((el) => seen.observe(el));
+  list.querySelectorAll(".rate").forEach((el) => seen.observe(el));
 }
+
+// Clear rate against seconds per run, on a log time axis: the agents span four orders of
+// magnitude. Sized in real pixels and redrawn on resize, so the labels stay readable on a phone.
+const X_TICKS = [0.01, 0.1, 1, 10, 100];
+const Y_TICKS = [0, 25, 50, 75, 100];
+const X_MIN = 0.006;
+const X_MAX = 100;
+
+function drawChart(el, agents) {
+  const W = el.clientWidth;
+  if (!W) return;
+  const H = W < 520 ? 320 : 400;
+  const m = { l: 44, r: 22, t: 38, b: 46 };
+  const x = (s) => m.l + ((Math.log10(s) - Math.log10(X_MIN)) / (Math.log10(X_MAX) - Math.log10(X_MIN))) * (W - m.l - m.r);
+  const y = (c) => H - m.b - (c / 100) * (H - m.t - m.b);
+  const grid =
+    Y_TICKS.map((c) => `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y(c)}" y2="${y(c)}"/><text class="tick" x="${m.l - 10}" y="${y(c)}" text-anchor="end" dominant-baseline="middle">${c}</text>`).join("") +
+    X_TICKS.map((s) => `<text class="tick" x="${x(s)}" y="${H - m.b + 20}" text-anchor="middle">${s} s</text>`).join("");
+  const dots = agents
+    .map((a) => {
+      // A label goes to the right of its dot unless that would run off the plot.
+      const left = x(a.seconds) > W * 0.62;
+      return (
+        `<g class="dot ${a.best ? "best" : ""}" tabindex="0" data-tip="${esc(`${a.name}: clears ${a.clear.toFixed(1)}%, ${perRun(a.seconds)}`)}" data-x="${x(a.seconds)}" data-y="${y(a.clear)}">` +
+        `<circle class="hit" cx="${x(a.seconds)}" cy="${y(a.clear)}" r="18"/>` +
+        `<circle class="mark" cx="${x(a.seconds)}" cy="${y(a.clear)}" r="6"/>` +
+        `<text x="${x(a.seconds) + (left ? -12 : 12)}" y="${y(a.clear)}" text-anchor="${left ? "end" : "start"}" dominant-baseline="middle">${esc(a.name)}</text></g>`
+      );
+    })
+    .join("");
+  el.innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">${grid}` +
+    `<text class="axis" x="0" y="12">Runs cleared, %</text>` +
+    `<text class="axis" x="${W - m.r}" y="${H - 6}" text-anchor="end">Time per run, log scale</text>${dots}</svg><div class="tip" hidden></div>`;
+  const tip = el.querySelector(".tip");
+  for (const g of el.querySelectorAll(".dot")) {
+    const show = () => {
+      tip.textContent = g.dataset.tip;
+      tip.hidden = false;
+      const half = tip.offsetWidth / 2;
+      tip.style.left = `${Math.min(Math.max(Number(g.dataset.x), half), W - half)}px`;
+      tip.style.top = `${Number(g.dataset.y) - 14}px`;
+    };
+    const hide = () => (tip.hidden = true);
+    g.addEventListener("pointerenter", show);
+    g.addEventListener("focus", show);
+    g.addEventListener("pointerleave", hide);
+    g.addEventListener("blur", hide);
+  }
+}
+
+fetch("/static/results.json")
+  .then((r) => r.json())
+  .then(({ note, agents }) => {
+    $("results-note").textContent = note;
+    $("agent-list").innerHTML = agents.map(agentRow).join("");
+    if (!still) countUp($("agent-list"));
+    const chart = $("chart");
+    drawChart(chart, agents);
+    new ResizeObserver(() => drawChart(chart, agents)).observe(chart);
+  });

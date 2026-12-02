@@ -17,6 +17,7 @@
     <a href="#agents">The agents</a>
     <a href="#team">Team</a>
     <a href="/play#watch">Watch a run</a>
+    <a class="mark" href="https://github.com/g7xu/mini-spire" aria-label="Source code on GitHub" title="Source code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
   </nav>
   <div class="pitch">
     <h1>Mini-Spire</h1>
@@ -47,7 +48,7 @@
     <div class="lede">
       <h2>An agent, playing right now</h2>
       <p id="live-status">Dealing the first hand.</p>
-      <p>This one is the greedy baseline. It is playing real runs on this page, one after another.</p>
+      <p>This one is the turn search, the strongest of our seven. It is playing real runs on this page, one after another.</p>
       <a href="/play#watch">Step through its decisions</a>
     </div>
     <iframe id="live" class="board" title="An agent playing Mini-Spire"></iframe>
@@ -56,29 +57,24 @@
   <section id="agents">
     <div class="lede">
       <h2>How the agents decide</h2>
-      <p>Each agent plays the same 1,000 seeded runs. The number is how many it clears out of 100.</p>
+      <p>Seven agents, the same 1,000 seeded runs each. The number is the percentage of runs it clears.</p>
+      <p class="fine" id="results-note"></p>
     </div>
-    <ol class="agents">
-      <li>
-        <b class="rate" data-to="2">2</b>
-        <div><h3>Random</h3><p>Picks any legal action. It sets the floor: what you get with no judgment at all.</p></div>
-      </li>
-      <li>
-        <b class="rate" data-to="57">57</b>
-        <div><h3>Greedy</h3><p>One fixed rule: block the incoming attack, then Bash, then Strike the weakest enemy. It never looks past the current turn.</p></div>
-      </li>
-      <li class="ours">
-        <b class="rate pending">?</b>
-        <!-- To fill in: the method, what it sees, how it was trained, and its clear rate above. -->
-        <div><h3>Our agent</h3><p class="todo">Write-up to come: what the agent observes, how it chooses an action, how it was trained, and how often it clears the run.</p></div>
-      </li>
-    </ol>
+    <ol class="agents" id="agent-list"></ol>
+  </section>
+
+  <section id="cost">
+    <div class="lede">
+      <h2>Thinking longer did not win</h2>
+      <p>Each dot is an agent: how often it clears, against the time it spends on a whole run. The turn search sits near the top left, close to perfect in a tenth of a second. The two slowest agents are not the best.</p>
+    </div>
+    <div class="chart" id="chart" role="figure" aria-label="Clear rate against time per run, one dot per agent"></div>
   </section>
 
   <section id="team">
     <div class="lede">
       <h2>Who made this</h2>
-      <p>A project for Stanford CS 238, Autumn 2026.</p>
+      <p>A project for Stanford AA228/CS238, Autumn 2026.</p>
     </div>
     <div class="ground" id="people"></div>
   </section>

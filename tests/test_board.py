@@ -241,3 +241,32 @@ def test_board_enters_embed_mode_before_its_sidebar(server):
     """The embed check must precede the markup it hides, or the sidebar paints for a moment."""
     _, body = request(server, "GET", "/board?embed=1&side=play&control=human")
     assert 0 < body.index(b'classList.add("embed")') < body.index(b'<main class="app">')
+
+
+def test_board_turn_search_plays_the_selected_weight(server, data):
+    from minispire.agents import TurnDFSAgent
+    from minispire.board.server import DFS_DAMAGE_WEIGHT, board_agent, replay_records
+
+    assert board_agent("turn_dfs").damage_weight == DFS_DAMAGE_WEIGHT == 1.2
+    _, summary = call(server, "GET", "/api/replays?agent=turn_dfs&start=100000&count=1")
+    expected = play_run(data, TurnDFSAgent(damage_weight=1.2), 100000)
+    assert summary[0]["final_hp"] == max(expected.combat.player.hp, 0)
+    assert replay_records(data, "turn_dfs", 100000)[-1]["done"]
+
+
+def test_landing_page_results_name_real_agents(server):
+    from minispire.agents import AGENTS
+
+    status, results = call(server, "GET", "/static/results.json")
+    assert status == 200
+    assert [a["id"] for a in results["agents"]] == [
+        "random",
+        "greedy",
+        "turn_dfs",
+        "forward_search",
+        "mcts",
+        "dqn",
+        "reinforce",
+    ]
+    assert {a["id"] for a in results["agents"]} == set(AGENTS)
+    assert all(0 <= a["clear"] <= 100 and a["seconds"] > 0 for a in results["agents"])
