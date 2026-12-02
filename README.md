@@ -16,7 +16,11 @@ Needs [uv](https://docs.astral.sh/uv/) and Python 3.12+.
 uv sync && uv run pytest -q
 ```
 
-DQN/REINFORCE training and inference additionally require `uv sync --extra rl`.
+DQN and REINFORCE include trained policies for the board and CLI, with NumPy inference.
+Training or loading a `.pt` checkpoint requires `uv sync --extra rl`.
+The bundled policies are DQN seed 2 (episode 3,500) and REINFORCE seed 1 (episode 5,000),
+chosen by mean validation utility. `--checkpoint` or `MINISPIRE_DQN_CHECKPOINT` /
+`MINISPIRE_REINFORCE_CHECKPOINT` can select another model.
 
 ## Usage
 
