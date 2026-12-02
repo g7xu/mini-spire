@@ -55,7 +55,9 @@ frame.src = "/board?embed=1&side=live&control=agent";
 
 const video = $("video");
 if (video.dataset.src) {
-  video.innerHTML = `<iframe src="${esc(video.dataset.src)}" title="Mini-Spire project video" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+  // The server's Referrer-Policy hides this page from other sites, and YouTube refuses to play an
+  // embed that does not say which site it is on, so the frame sends the origin itself.
+  video.innerHTML = `<iframe src="${esc(video.dataset.src)}" title="Mini-Spire project video" allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
 }
 
 // ---------- the team ----------
