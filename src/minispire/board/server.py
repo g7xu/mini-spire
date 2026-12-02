@@ -30,13 +30,17 @@ CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
 }
 MAX_SEED = 2**31 - 1
 MAX_ACTIONS = 3000  # a full run is under 200 decisions; this only bounds a hostile request
 MAX_PAGE = 100
 MAX_BODY = 64_000
+# A GET is a pure function of its URL and the deployed code: the CDN may keep the answer (Vercel
+# drops its copies on every deploy), while the browser asks again each time, so a redeploy or a
+# local edit shows up on the next load.
+SHARED_CACHE = "public, max-age=0, s-maxage=86400"
 SECURITY_HEADERS = [
-    ("Cache-Control", "no-store"),
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "SAMEORIGIN"),  # the page frames its boards
     ("Referrer-Policy", "same-origin"),
@@ -53,11 +57,13 @@ class Response:
     body: bytes = b""
     content_type: str = "text/plain; charset=utf-8"
     headers: list[tuple[str, str]] = field(default_factory=list)
+    cache: str = "no-store"
 
     def all_headers(self) -> list[tuple[str, str]]:
         return [
             ("Content-Type", self.content_type),
             ("Content-Length", str(len(self.body))),
+            ("Cache-Control", self.cache),
             *SECURITY_HEADERS,
             *self.headers,
         ]
@@ -214,7 +220,10 @@ def handle(board: Board, method: str, target: str, body: bytes) -> Response:
     path = url.path
     try:
         if method == "GET":
-            return _get(board, path, {k: v[0] for k, v in parse_qs(url.query).items()})
+            res = _get(board, path, {k: v[0] for k, v in parse_qs(url.query).items()})
+            if res.status == HTTPStatus.OK:
+                res.cache = SHARED_CACHE
+            return res
         if method == "POST":
             return _post(board, path, body)
     except BadRequest as e:

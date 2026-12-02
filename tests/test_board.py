@@ -212,3 +212,32 @@ def test_wsgi_app_routes_like_the_server(data):
     body = b"".join(app(env, start_response))
     assert seen["status"].startswith("200")
     assert [s["seed"] for s in json.loads(body)] == [100000, 100001]
+
+
+def test_only_successful_gets_are_cacheable(server):
+    for path in (
+        "/",
+        "/play",
+        "/board?embed=1&side=play&control=human",
+        "/static/favicon.svg",
+        "/api/meta",
+        "/api/replay?agent=greedy&seed=100000",
+    ):
+        res, _ = request(server, "GET", path)
+        assert res.status == 200 and "s-maxage" in res.getheader("Cache-Control"), path
+    assert (
+        request(server, "GET", "/static/favicon.svg")[0].getheader("Content-Type")
+        == "image/svg+xml"
+    )
+    for method, path, body in (
+        ("POST", "/api/live", json.dumps({"agent": "greedy", "seed": 0, "actions": []})),
+        ("GET", "/static/nope.js", None),
+        ("GET", "/api/replay?agent=nobody&seed=0", None),
+    ):
+        assert request(server, method, path, body)[0].getheader("Cache-Control") == "no-store", path
+
+
+def test_board_enters_embed_mode_before_its_sidebar(server):
+    """The embed check must precede the markup it hides, or the sidebar paints for a moment."""
+    _, body = request(server, "GET", "/board?embed=1&side=play&control=human")
+    assert 0 < body.index(b'classList.add("embed")') < body.index(b'<main class="app">')

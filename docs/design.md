@@ -203,8 +203,12 @@ a seed with `/api/replay`. The evaluation seed list asks `/api/replays` for 50 s
 which plays those 50 runs.
 
 The site is public: there are no accounts and no login, and every route answers anyone.
-Responses are `no-store` and frameable only by the same origin, since the page frames
-its boards.
+Responses are frameable only by the same origin, since the page frames its boards. A
+successful GET (pages, static files, `/api/meta`, replays) is a pure function of its URL and the
+deployed code, so it is sent with `server.SHARED_CACHE`: the CDN keeps it and the browser
+revalidates on every load. `/api/live` and every error are `no-store`. The function runs in
+`sfo1` (`vercel.json`), next to most of the people who play it, because a human play waits on
+one `/api/live` round trip per card.
 
 The stage is drawn and played the way the game is: a fixed 960 x 640 scene scaled to its
 column, the hand fanned at the bottom, energy and the draw pile bottom-left, discard and End Turn

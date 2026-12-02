@@ -4,9 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mini-Spire board</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<!-- Runs before the first paint, so a framed board never shows its standalone sidebar. -->
+<script>if (new URLSearchParams(location.search).get("embed")) document.body.classList.add("embed");</script>
 <main class="app">
   <div class="stage-wrap" id="stage-wrap">
   <section class="stage" id="stage" aria-label="Battle">
