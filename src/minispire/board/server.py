@@ -32,6 +32,7 @@ CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
     ".json": "application/json",
+    ".pdf": "application/pdf",
 }
 MAX_SEED = 2**31 - 1
 MAX_ACTIONS = 3000  # a full run is under 200 decisions; this only bounds a hostile request
