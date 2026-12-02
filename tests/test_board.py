@@ -278,3 +278,11 @@ def test_landing_page_results_name_real_agents(server):
     ]
     assert {a["id"] for a in results["agents"]} == set(AGENTS)
     assert all(0 <= a["clear"] <= 100 and a["seconds"] > 0 for a in results["agents"])
+
+
+def test_landing_page_links_a_paper_the_browser_can_open(server):
+    _, home = request(server, "GET", "/")
+    assert b'href="/static/paper.pdf"' in home
+    res, body = request(server, "GET", "/static/paper.pdf")
+    assert res.status == 200 and res.getheader("Content-Type") == "application/pdf"
+    assert body.startswith(b"%PDF-")
