@@ -25,10 +25,7 @@ def available_agents() -> list[str]:
         name
         for name in AGENTS
         if name not in ("mcts", "forward_search")
-        and (
-            name not in ("dqn", "reinforce")
-            or AGENTS[name].checkpoint_path().is_file()
-        )
+        and (name not in ("dqn", "reinforce") or AGENTS[name].checkpoint_path().is_file())
     )
 
 

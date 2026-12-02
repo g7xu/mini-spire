@@ -42,14 +42,14 @@
       "name": "DQN",
       "clear": 76.8,
       "seconds": 0.0657,
-      "how": "A neural network that learned, over 5,000 practice runs, how much each action is worth. We trained it three times: 72.1, 76.1 and 82.1. The number is their average."
+      "how": "A neural network that learned, over 5,000 practice runs, how much each action is worth. We trained it three times: 72.1, 76.1 and 82.1. The number is their average, and the board plays the third."
     },
     {
       "id": "reinforce",
       "name": "REINFORCE",
       "clear": 27.2,
       "seconds": 0.048,
-      "how": "A network that learns what to play directly from whole runs. One training reached 81.2. The other two never got past playing at random, which drags the average down."
+      "how": "A network that learns what to play directly from whole runs. One training reached 81.2, and that is the one on the board. The other two never got past playing at random, which drags the average down."
     }
   ]
 }
