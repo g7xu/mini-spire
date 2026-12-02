@@ -68,8 +68,9 @@ figure.floats svg { animation: hover 3.2s ease-in-out calc(var(--i, 0) * -.7s) i
 .motes i:nth-child(7) { left: 93%; top: 64%; animation-delay: -5s; }
 @keyframes drift { 0%, 100% { opacity: 0; transform: translate(0, 0); } 30% { opacity: .9; } 60% { opacity: .5; transform: translate(18px, -34px); } 80% { opacity: .8; } }
 
-.site { position: absolute; inset: 0 0 auto 0; z-index: 1; display: flex; justify-content: flex-end; gap: clamp(16px, 2.6vw, 36px); padding: 22px var(--gutter) 0; font-size: 14px; letter-spacing: .02em; }
+.site { position: absolute; inset: 0 0 auto 0; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: clamp(16px, 2.6vw, 36px); padding: 22px var(--gutter) 0; font-size: 14px; letter-spacing: .02em; }
 .site a { color: var(--bone); text-decoration: none; opacity: .82; }
+.site .mark svg { display: block; width: 20px; height: 20px; fill: currentColor; }
 .site a:hover { opacity: 1; color: var(--bone); text-decoration: underline; text-decoration-color: var(--pick); }
 
 .pitch { position: absolute; inset: 0 0 auto 0; padding: clamp(40px, 6.2vw, 92px) 20px 0; text-align: center; }
