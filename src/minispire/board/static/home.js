@@ -72,11 +72,11 @@ $("people").innerHTML = PEOPLE.map((p, i) => `<div class="person">${sprite(p.kin
 
 const COUNT_MS = 900;
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const PLAYABLE = new Set(["random", "greedy", "turn_dfs"]); // the agents the board offers
 const perRun = (s) => `${s < 1 ? s.toFixed(2) : Math.round(s)} s a run`;
 
-function agentRow(a) {
-  const board = PLAYABLE.has(a.id) ? ` · <a href="/play#versus">play against it</a>` : "";
+// `playable` holds the agent names the board offers, as /api/meta lists them.
+function agentRow(a, playable) {
+  const board = playable.has(a.id) ? ` · <a href="/play#versus">play against it</a>` : "";
   return (
     `<li class="${a.best ? "best" : ""}"><b class="rate" data-to="${a.clear}">${a.clear.toFixed(1)}</b>` +
     `<div><h3>${esc(a.name)}</h3><p>${esc(a.how)}</p><p class="fine">${perRun(a.seconds)}${board}</p></div></li>`
@@ -158,11 +158,11 @@ function drawChart(el, agents) {
   }
 }
 
-fetch("/static/results.json")
-  .then((r) => r.json())
-  .then(({ note, agents }) => {
+Promise.all(["/static/results.json", "/api/meta"].map((url) => fetch(url).then((r) => r.json())))
+  .then(([{ note, agents }, meta]) => {
+    const playable = new Set(meta.agents);
     $("results-note").textContent = note;
-    $("agent-list").innerHTML = agents.map(agentRow).join("");
+    $("agent-list").innerHTML = agents.map((a) => agentRow(a, playable)).join("");
     if (!still) countUp($("agent-list"));
     const chart = $("chart");
     drawChart(chart, agents);

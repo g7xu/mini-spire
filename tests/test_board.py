@@ -72,8 +72,7 @@ def test_meta(server):
     assert {"strike", "defend", "bash", "slimed", "dazed"} == set(meta["cards"])
     assert len(meta["enemies"]) == 21 and len(meta["encounters"]) == 16
     assert meta["fights"] == 3
-    assert "greedy" in meta["agents"]
-    assert "turn_dfs" in meta["agents"]
+    assert {"greedy", "turn_dfs", "dqn", "reinforce"}.issubset(meta["agents"])
     assert set(meta["agents"]) <= {
         "random",
         "greedy",
@@ -89,6 +88,15 @@ def test_expensive_search_agents_are_not_exposed(server, agent):
     assert call(server, "GET", f"/api/replays?agent={agent}&count=100")[0] == 400
     assert call(server, "GET", f"/api/replay?agent={agent}&seed=100000")[0] == 400
     assert call(server, "POST", "/api/live", {"agent": agent, "seed": 100000})[0] == 400
+
+
+@pytest.mark.parametrize("agent", ["dqn", "reinforce"])
+def test_bundled_agents_are_available_through_the_api(server, agent):
+    assert call(server, "GET", f"/api/replays?agent={agent}&start=100000&count=2")[0] == 200
+    status, replay = call(server, "GET", f"/api/replay?agent={agent}&seed=100000")
+    assert status == 200 and replay[-1]["done"]
+    status, live = call(server, "POST", "/api/live", {"agent": agent, "seed": 100000})
+    assert status == 200 and live["records"][0]["suggestion"] == replay[0]["chosen"]
 
 
 def test_replay_summaries_match_the_engine(server, data):

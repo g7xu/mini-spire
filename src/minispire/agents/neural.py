@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -12,26 +13,45 @@ from minispire.env import Encoder
 
 
 class NeuralAgent(Agent):
-    def __init__(self, checkpoint=None):
-        path = checkpoint or os.environ.get(f"MINISPIRE_{self.name.upper()}_CHECKPOINT")
-        if not path:
-            raise ValueError(
-                f"{self.name} needs --checkpoint or MINISPIRE_{self.name.upper()}_CHECKPOINT"
-            )
-        from minispire.learning import load_checkpoint
+    @classmethod
+    def checkpoint_path(cls, checkpoint=None):
+        return Path(
+            checkpoint
+            or os.environ.get(f"MINISPIRE_{cls.name.upper()}_CHECKPOINT")
+            or Path(__file__).with_name("models") / f"{cls.name}.npz"
+        )
 
-        self.model, self.metadata = load_checkpoint(Path(path), self.name)
+    def __init__(self, checkpoint=None):
+        path = self.checkpoint_path(checkpoint)
+        self.model = None
+        if path.suffix == ".npz":
+            with np.load(path, allow_pickle=False) as saved:
+                self.metadata = json.loads(str(saved["metadata"]))
+                self.weights = [(saved[f"{i}.weight"], saved[f"{i}.bias"]) for i in (0, 2, 4)]
+            if self.metadata.get("format") != 1 or self.metadata.get("algorithm") != self.name:
+                raise ValueError("unsupported checkpoint format or wrong algorithm")
+        else:
+            from minispire.learning import load_checkpoint
+
+            self.model, self.metadata = load_checkpoint(path, self.name)
         self.encoder = None
 
     def scores(self, data, run):
-        import torch
-
         if self.encoder is None:
             self.encoder = Encoder(data)
             if self.metadata["schema"] != self.encoder.schema:
                 raise ValueError("checkpoint observation/action schema differs from game data")
+        x = self.encoder.observe(run)
+        if self.model is None:
+            for i, (weight, bias) in enumerate(self.weights):
+                x = weight @ x + bias
+                if i < len(self.weights) - 1:
+                    x = np.maximum(x, 0)
+            return x
+        import torch
+
         with torch.no_grad():
-            return self.model(torch.from_numpy(self.encoder.observe(run))).numpy()
+            return self.model(torch.from_numpy(x)).numpy()
 
     def act_run(self, data, run, legal, rng):
         scores = self.scores(data, run)

@@ -20,18 +20,12 @@ AGENTS: dict[str, type[Agent]] = {
 
 
 def available_agents() -> list[str]:
-    """Show baselines and project methods with configured neural checkpoints."""
-    import os
-    from pathlib import Path
-
+    """Policies available on the board."""
     return sorted(
         name
         for name in AGENTS
         if name not in ("mcts", "forward_search")
-        and (
-            name not in ("dqn", "reinforce")
-            or Path(os.environ.get(f"MINISPIRE_{name.upper()}_CHECKPOINT", "")).is_file()
-        )
+        and (name not in ("dqn", "reinforce") or AGENTS[name].checkpoint_path().is_file())
     )
 
 

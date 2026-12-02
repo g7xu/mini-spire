@@ -9,7 +9,25 @@ from minispire.agents import DQNAgent, ReinforceAgent
 from minispire.engine.combat import legal_actions
 from minispire.engine.rng import Rngs
 from minispire.engine.run import new_run
-from minispire.learning import TrainConfig, discounted_returns, dqn_targets, train
+from minispire.learning import TrainConfig, discounted_returns, dqn_targets, network, train
+
+
+@pytest.mark.parametrize("agent_type", [DQNAgent, ReinforceAgent])
+def test_bundled_numpy_inference_matches_pytorch(data, monkeypatch, agent_type):
+    monkeypatch.delenv(f"MINISPIRE_{agent_type.name.upper()}_CHECKPOINT", raising=False)
+    agent = agent_type()
+    meta = agent.metadata
+    reference = network(meta["inputs"], meta["outputs"], meta["hidden"])
+    with np.load(agent_type.checkpoint_path(), allow_pickle=False) as saved:
+        reference.load_state_dict(
+            {key: torch.from_numpy(saved[key]) for key in saved.files if key != "metadata"}
+        )
+    for seed in range(5):
+        run = new_run(data, Rngs.from_seed(seed))
+        actual = agent.scores(data, run)
+        with torch.no_grad():
+            expected = reference(torch.from_numpy(agent.encoder.observe(run))).numpy()
+        np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)
 
 
 def test_bootstrap_excludes_illegal_actions_and_terminal_empty_mask():

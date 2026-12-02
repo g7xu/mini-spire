@@ -209,6 +209,10 @@ landing page's agent list and its clear-rate-against-time chart are both drawn f
 something the page computes, and they come from an engine version that keyed its randomness
 differently from the one deployed.
 
+DQN and REINFORCE play from the weights in `agents/models/`, one trained copy each, while the
+landing page reports each method's mean over three training seeds. The play link beside an agent
+appears only for the names `/api/meta` lists, so the page follows `available_agents()`.
+
 The site is public: there are no accounts and no login, and every route answers anyone.
 Responses are frameable only by the same origin, since the page frames its boards. A
 successful GET (pages, static files, `/api/meta`, replays) is a pure function of its URL and the
